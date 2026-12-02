@@ -1,0 +1,336 @@
+# SmartP v2 Official Built-In Ruleset (16 rules: 3 core + 1 gen + 4 team + 8 identity)
+# Parsed at build time by tools/rulegen.cpp -> generated/builtin_rules.hpp
+# Grounded in verified Limbus Company 2026-11-26 data & community gameplay audit.
+# Note on BuffModel fields:
+#   SelfBuffStack   = BuffModel.GetCurrentStack() (Potency for dual-value statuses; Value for single-value buffs)
+#   SelfBuffPotency = BuffModel.GetCurrentStack() (Potency)
+#   SelfBuffCount   = BuffModel.GetCurrentTurn()  (Count for dual-value statuses like Charge Count)
+
+rules:
+  - id: core.clash_first
+    display_name: "拼点优先"
+    summary: "优先用胜率较高的攻击技能接拼点"
+    dependency: ""
+    dependency_tag: ""
+    group: core
+    effect: branch
+    scope: global
+    specificity: 1
+    priority: 100
+    default_enabled: true
+    action:
+      kind: BranchToggle
+
+  - id: core.steal
+    display_name: "单方面攻击"
+    summary: "拼点胜算低且能承受来袭伤害时，改用单方面攻击"
+    dependency: "敌方意图与集中战"
+    dependency_tag: "threat_focused"
+    group: core
+    effect: branch
+    scope: global
+    specificity: 1
+    priority: 95
+    default_enabled: true
+    action:
+      kind: BranchToggle
+
+  - id: core.guard_gate
+    display_name: "高危守备"
+    summary: "拼点胜算低且来袭伤害较高时，改用守备"
+    dependency: ""
+    dependency_tag: ""
+    group: core
+    effect: branch
+    scope: global
+    specificity: 1
+    priority: 90
+    default_enabled: true
+    action:
+      kind: BranchToggle
+
+  - id: gen.def_bailout
+    display_name: "低胜率守备"
+    summary: "拼点胜率偏低时改用守备"
+    dependency: ""
+    dependency_tag: ""
+    group: general
+    effect: param
+    scope: global
+    specificity: 1
+    priority: 50
+    default_enabled: false
+    predicates:
+      - kind: AlwaysTrue
+    action:
+      kind: ParamOverride
+      bailout_win_rate: 0.45
+      allow_relaxed_guard_bailout: true
+
+  - id: team.middle_all_counter
+    display_name: "中指六人编队"
+    summary: "六名中指成员在场时，中指成员使用反击"
+    dependency: ""
+    dependency_tag: ""
+    group: team
+    effect: force
+    scope: team
+    specificity: 2
+    priority: 96
+    default_enabled: true
+    predicates:
+      - kind: TeamPersonalityCount
+        op: ge
+        threshold: 6
+        int_args: "10306,10507,10715,10814,11012,11115"
+        str_args: "MIDDLE_FINGER"
+      - kind: PersonalityIdOrKeyword
+        int_args: "10306,10507,10715,10814,11012,11115"
+        str_args: "MIDDLE_FINGER"
+    action:
+      kind: ForceCounter
+
+  - id: team.charge_s3_gate
+    display_name: "三技能充能限制"
+    summary: "驯鹿以实玛利、W 公司堂吉诃德充能不足时禁用三技能"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: team
+    effect: forbid
+    scope: team
+    specificity: 2
+    priority: 95
+    default_enabled: true
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10302,10405,10802,10914"
+      - kind: SelfBuffCount
+        op: lt
+        threshold: 10
+        str_args: "Charge"
+    action:
+      kind: ForbidSkillTier
+      skill_tier: 3
+
+  - id: team.sinking_deluge_gate
+    display_name: "李箱｜沉沦泛滥"
+    summary: "目标沉沦强度低于 10 时保留沉沦泛滥"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: team
+    effect: forbid
+    scope: team
+    specificity: 2
+    priority: 85
+    default_enabled: true
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10104"
+    action:
+      kind: ForbidSkillTier
+      skill_tier: 3
+      skill_tag: "SinkingDeluge"
+      target_buff_keywords: "Sinking"
+      target_buff_threshold: 10
+
+  - id: team.tremor_no_empty_burst
+    display_name: "震颤引爆"
+    summary: "目标无震颤时禁用带有震颤引爆的三技能"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: team
+    effect: forbid
+    scope: team
+    specificity: 2
+    priority: 80
+    default_enabled: false
+    predicates:
+      - kind: AlwaysTrue
+    action:
+      kind: ForbidSkillTier
+      skill_tier: 3
+      skill_tag: "TremorBurst"
+      target_buff_keywords: "Vibration"
+      target_buff_threshold: 1
+
+  - id: id.faust_10212_s3_2
+    display_name: "卯魁首浮士德｜援护守备"
+    summary: "天究星刀达 10 层、本槽无三技且能援护友方时使用守备"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: identity
+    effect: force
+    scope: identity
+    specificity: 3
+    priority: 93
+    default_enabled: true
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10212"
+      - kind: SelfBuffStack
+        op: ge
+        threshold: 10
+        str_args: "EnhanceZilu"
+    action:
+      kind: ForceDefense
+      skill_id: 1021204
+      prefer_can_duel: true
+
+  - id: id.don_10315
+    display_name: "黑派堂吉诃德｜加护反击"
+    summary: "漆黑之神加护达 100 层且本槽无三技时，以反击触发强化三技"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: identity
+    effect: force
+    scope: identity
+    specificity: 3
+    priority: 92
+    default_enabled: true
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10315"
+      - kind: SelfBuffStack
+        op: ge
+        threshold: 100
+        str_args: "NoirShieldUpDonQuixote"
+    action:
+      kind: ForceCounter
+      skill_id: 1031504
+
+  - id: id.heathcliff_10710_dullahan
+    display_name: "狂猎希斯克利夫｜乘骑反击"
+    summary: "未乘骑时反击上马。乘骑时，理智达 15 且本槽无三技则使用强化反击"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: identity
+    effect: force
+    scope: identity
+    specificity: 3
+    priority: 91
+    default_enabled: true
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10710"
+      - kind: SlotNoUsableSkillTier
+        threshold: 3
+      - kind: SelfBuffMissingOrSpGe
+        threshold: 15
+        str_args: "NightPathfinding"
+    action:
+      kind: ForceCounter
+      skill_id: 1071004
+      prefer_can_duel: true
+
+  - id: id.heishou_stance
+    display_name: "黑兽｜支系姿态"
+    summary: "缺少支系姿态且本槽无三技时使用守备"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: identity
+    effect: force
+    scope: identity
+    specificity: 3
+    priority: 88
+    default_enabled: true
+    predicates:
+      - kind: PersonalityIdOrKeyword
+        int_args: "10114,10212,10313,10411,10714,10912,11014,11112,11212"
+        str_args: "BLACK_BEAST"
+      - kind: SlotNoUsableSkillTier
+        threshold: 3
+      - kind: SelfBuffAnyAbsent
+        str_args: "LegStrength,SnakeStance,ChickenStance,LegStrengthHorseYisang,GrownHorns"
+    action:
+      kind: ForceDefense
+      prefer_can_duel: true
+
+  - id: id.meursault_10512
+    display_name: "拇指默尔索｜首回合装填"
+    summary: "首回合本槽无三技时，以反击装填猛虎标弹"
+    dependency: ""
+    dependency_tag: ""
+    group: identity
+    effect: force
+    scope: identity
+    specificity: 3
+    priority: 90
+    default_enabled: false
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10512"
+      - kind: RoundCompare
+        op: eq
+        threshold: 1
+      - kind: SlotNoUsableSkillTier
+        threshold: 3
+      - kind: ReloadNotTriggered
+    action:
+      kind: ForceCounter
+      skill_id: 1051204
+      prefer_can_duel: true
+
+  - id: id.rodion_10902
+    display_name: "黑云罗佳｜呼吸反击"
+    summary: "呼吸强度达 5、本槽无三技且受到攻击时，以反击触发三技"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: identity
+    effect: force
+    scope: identity
+    specificity: 3
+    priority: 86
+    default_enabled: false
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10902"
+      - kind: SelfBuffPotency
+        op: ge
+        threshold: 5
+        str_args: "Breath"
+      - kind: HasIncomingThreat
+    action:
+      kind: ForceCounter
+      skill_id: 1090204
+
+  - id: id.honglu_10613
+    display_name: "鸿园鸿璐｜援护防御"
+    summary: "保留黑兽援护防御，禁用鸿璐的守备"
+    dependency: ""
+    dependency_tag: ""
+    group: identity
+    effect: forbid
+    scope: identity
+    specificity: 3
+    priority: 82
+    default_enabled: false
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10613"
+    action:
+      kind: ForbidDefense
+      filter_def_type: false
+
+  - id: id.lcd_10815
+    display_name: "LCD 以实玛利｜守备反击"
+    summary: "迅捷达 3 且受到攻击时使用守备，拼点落败后触发骨断"
+    dependency: "需要状态数据"
+    dependency_tag: "buff"
+    group: identity
+    effect: force
+    scope: identity
+    specificity: 3
+    priority: 80
+    default_enabled: false
+    predicates:
+      - kind: PersonalityIdIn
+        int_args: "10815"
+      - kind: SelfBuffStack
+        op: ge
+        threshold: 3
+        str_args: "Agility"
+      - kind: HasIncomingThreat
+    action:
+      kind: ForceGuard
+      skill_id: 1081504
+      prefer_can_duel: true

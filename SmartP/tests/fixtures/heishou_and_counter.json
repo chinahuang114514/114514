@@ -1,0 +1,410 @@
+{
+  "round": 1,
+  "encounterType": "AbnormalityFocused",
+  "isSchemaBuildMode": false,
+  "hasThreatData": true,
+  "hasBuffData": true,
+  "hasAwakenData": true,
+  "hasDeathPreventData": true,
+  "units": [
+    {
+      "unitId": 1,
+      "instanceId": 1001,
+      "personalityId": 10212,
+      "isAlly": true,
+      "isAssistance": false,
+      "hp": 200,
+      "maxHp": 200,
+      "sp": 15,
+      "alive": true,
+      "staggered": false,
+      "panic": false,
+      "canAct": true,
+      "speed": 6,
+      "offenseLevel": 50,
+      "defenseLevel": 50,
+      "remainingCounters": 1,
+      "keywords": ["BLACK_BEAST"],
+      "buffs": [
+        {"keyword": "EnhanceZilu", "stack": 10, "turn": 2, "potency": 10, "active": true}
+      ]
+    },
+    {
+      "unitId": 2,
+      "instanceId": 1002,
+      "personalityId": 10902,
+      "isAlly": true,
+      "isAssistance": false,
+      "hp": 210,
+      "maxHp": 210,
+      "sp": 20,
+      "alive": true,
+      "staggered": false,
+      "panic": false,
+      "canAct": true,
+      "speed": 5,
+      "offenseLevel": 50,
+      "defenseLevel": 50,
+      "remainingCounters": 1,
+      "keywords": ["KUROKUMO"],
+      "buffs": [
+        {"keyword": "Breath", "stack": 6, "turn": 3, "potency": 6, "active": true}
+      ]
+    },
+    {
+      "unitId": 3,
+      "instanceId": 1003,
+      "personalityId": 10512,
+      "isAlly": true,
+      "isAssistance": false,
+      "hp": 220,
+      "maxHp": 220,
+      "sp": 0,
+      "alive": true,
+      "staggered": false,
+      "panic": false,
+      "canAct": true,
+      "speed": 5,
+      "offenseLevel": 50,
+      "defenseLevel": 50,
+      "remainingCounters": 1,
+      "reloadTriggered": false,
+      "keywords": ["THUMB"],
+      "buffs": []
+    },
+    {
+      "unitId": 4,
+      "instanceId": 1004,
+      "personalityId": 10306,
+      "isAlly": true,
+      "isAssistance": false,
+      "hp": 195,
+      "maxHp": 195,
+      "sp": 25,
+      "alive": true,
+      "staggered": false,
+      "panic": false,
+      "canAct": true,
+      "speed": 5,
+      "offenseLevel": 50,
+      "defenseLevel": 50,
+      "remainingCounters": 1,
+      "keywords": ["MIDDLE_FINGER"],
+      "buffs": []
+    },
+    {
+      "unitId": 101,
+      "instanceId": 2001,
+      "personalityId": 90010,
+      "isAlly": false,
+      "isAssistance": false,
+      "hp": 450,
+      "maxHp": 450,
+      "sp": 0,
+      "alive": true,
+      "staggered": false,
+      "panic": false,
+      "canAct": true,
+      "speed": 4,
+      "offenseLevel": 48,
+      "defenseLevel": 48,
+      "remainingCounters": 0,
+      "keywords": [],
+      "buffs": []
+    }
+  ],
+  "mySlots": [
+    {
+      "slotId": 1,
+      "ownerInstanceId": 1001,
+      "ownerPersonalityId": 10212,
+      "isAlly": true,
+      "speed": 6,
+      "equippedDefenseSkillIndex": 1,
+      "currentTargetSlotIds": [101],
+      "availableSkills": [
+        {
+          "id": 1021201,
+          "slotIndex": 0,
+          "tier": 1,
+          "defType": "Attack",
+          "sinAffinity": "GLUTTONY",
+          "basePower": 4,
+          "coins": [
+            {"op": "Add", "power": 4},
+            {"op": "Add", "power": 4}
+          ],
+          "canDuel": true,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": false
+        },
+        {
+          "id": 1021204,
+          "slotIndex": 1,
+          "tier": 1,
+          "defType": "Guard",
+          "sinAffinity": "GLUTTONY",
+          "basePower": 8,
+          "coins": [
+            {"op": "Add", "power": 4}
+          ],
+          "canDuel": true,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": true
+        },
+        {
+          "id": 1021206,
+          "slotIndex": 2,
+          "tier": 3,
+          "defType": "Guard",
+          "sinAffinity": "GLUTTONY",
+          "basePower": 10,
+          "coins": [
+            {"op": "Add", "power": 5},
+            {"op": "Add", "power": 5}
+          ],
+          "canDuel": true,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": true
+        }
+      ]
+    },
+    {
+      "slotId": 2,
+      "ownerInstanceId": 1002,
+      "ownerPersonalityId": 10902,
+      "isAlly": true,
+      "speed": 5,
+      "equippedDefenseSkillIndex": 1,
+      "currentTargetSlotIds": [102],
+      "availableSkills": [
+        {
+          "id": 1090201,
+          "slotIndex": 0,
+          "tier": 1,
+          "defType": "Attack",
+          "sinAffinity": "LUST",
+          "basePower": 5,
+          "coins": [
+            {"op": "Add", "power": 4},
+            {"op": "Add", "power": 4}
+          ],
+          "canDuel": true,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": false
+        },
+        {
+          "id": 1090204,
+          "slotIndex": 1,
+          "tier": 1,
+          "defType": "Counter",
+          "sinAffinity": "PRIDE",
+          "basePower": 10,
+          "coins": [
+            {"op": "Add", "power": 5}
+          ],
+          "canDuel": false,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": true
+        }
+      ]
+    },
+    {
+      "slotId": 3,
+      "ownerInstanceId": 1003,
+      "ownerPersonalityId": 10512,
+      "isAlly": true,
+      "speed": 5,
+      "equippedDefenseSkillIndex": 1,
+      "currentTargetSlotIds": [103],
+      "availableSkills": [
+        {
+          "id": 1051201,
+          "slotIndex": 0,
+          "tier": 1,
+          "defType": "Attack",
+          "sinAffinity": "WRATH",
+          "basePower": 5,
+          "coins": [
+            {"op": "Add", "power": 4},
+            {"op": "Add", "power": 4}
+          ],
+          "canDuel": true,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": false
+        },
+        {
+          "id": 1051204,
+          "slotIndex": 1,
+          "tier": 1,
+          "defType": "Counter",
+          "sinAffinity": "WRATH",
+          "basePower": 9,
+          "coins": [
+            {"op": "Add", "power": 5}
+          ],
+          "canDuel": true,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": true
+        }
+      ]
+    },
+    {
+      "slotId": 4,
+      "ownerInstanceId": 1004,
+      "ownerPersonalityId": 10306,
+      "isAlly": true,
+      "speed": 5,
+      "equippedDefenseSkillIndex": 1,
+      "currentTargetSlotIds": [104],
+      "availableSkills": [
+        {
+          "id": 1030602,
+          "slotIndex": 0,
+          "tier": 2,
+          "defType": "Attack",
+          "sinAffinity": "ENVY",
+          "basePower": 8,
+          "coins": [
+            {"op": "Add", "power": 5},
+            {"op": "Add", "power": 5}
+          ],
+          "canDuel": true,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": false
+        },
+        {
+          "id": 1030604,
+          "slotIndex": 1,
+          "tier": 1,
+          "defType": "Counter",
+          "sinAffinity": "ENVY",
+          "basePower": 12,
+          "coins": [
+            {"op": "Add", "power": 6}
+          ],
+          "canDuel": false,
+          "usable": true,
+          "targetFixed": false,
+          "isDefenseSlot": true
+        }
+      ]
+    }
+  ],
+  "enemySlots": [
+    {
+      "slotId": 101,
+      "ownerInstanceId": 2001,
+      "ownerPersonalityId": 90010,
+      "isAlly": false,
+      "speed": 4,
+      "equippedDefenseSkillIndex": -1,
+      "currentTargetSlotIds": [1],
+      "availableSkills": [],
+      "enemyPlannedSkill": {
+        "id": 9001001,
+        "slotIndex": 0,
+        "tier": 1,
+        "defType": "Attack",
+        "sinAffinity": "WRATH",
+        "basePower": 6,
+        "coins": [
+          {"op": "Add", "power": 4}
+        ],
+        "canDuel": true,
+        "usable": true,
+        "targetFixed": false,
+        "isDefenseSlot": false
+      }
+    },
+    {
+      "slotId": 102,
+      "ownerInstanceId": 2001,
+      "ownerPersonalityId": 90010,
+      "isAlly": false,
+      "speed": 4,
+      "equippedDefenseSkillIndex": -1,
+      "currentTargetSlotIds": [2],
+      "availableSkills": [],
+      "enemyPlannedSkill": {
+        "id": 9001002,
+        "slotIndex": 0,
+        "tier": 1,
+        "defType": "Attack",
+        "sinAffinity": "WRATH",
+        "basePower": 6,
+        "coins": [
+          {"op": "Add", "power": 4}
+        ],
+        "canDuel": true,
+        "usable": true,
+        "targetFixed": false,
+        "isDefenseSlot": false
+      }
+    },
+    {
+      "slotId": 103,
+      "ownerInstanceId": 2001,
+      "ownerPersonalityId": 90010,
+      "isAlly": false,
+      "speed": 4,
+      "equippedDefenseSkillIndex": -1,
+      "currentTargetSlotIds": [3],
+      "availableSkills": [],
+      "enemyPlannedSkill": {
+        "id": 9001003,
+        "slotIndex": 0,
+        "tier": 1,
+        "defType": "Attack",
+        "sinAffinity": "WRATH",
+        "basePower": 6,
+        "coins": [
+          {"op": "Add", "power": 4}
+        ],
+        "canDuel": true,
+        "usable": true,
+        "targetFixed": false,
+        "isDefenseSlot": false
+      }
+    },
+    {
+      "slotId": 104,
+      "ownerInstanceId": 2001,
+      "ownerPersonalityId": 90010,
+      "isAlly": false,
+      "speed": 4,
+      "equippedDefenseSkillIndex": -1,
+      "currentTargetSlotIds": [4],
+      "availableSkills": [],
+      "enemyPlannedSkill": {
+        "id": 9001004,
+        "slotIndex": 0,
+        "tier": 1,
+        "defType": "Attack",
+        "sinAffinity": "WRATH",
+        "basePower": 5,
+        "coins": [
+          {"op": "Add", "power": 3}
+        ],
+        "canDuel": true,
+        "usable": true,
+        "targetFixed": false,
+        "isDefenseSlot": false
+      }
+    }
+  ],
+  "threatIndex": {
+    "101": [1],
+    "102": [2],
+    "103": [3],
+    "104": [4]
+  }
+}

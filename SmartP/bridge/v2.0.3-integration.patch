@@ -1,0 +1,97 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -134,4 +134,6 @@
+ # ---------------------------------------------------------------------------
+ add_library(SmartP SHARED
++    bridge/loader_client.cpp
++    bridge/overlay_proxy.cpp
+     src/state/singleton_capture.cpp
+     src/state/battle_reader.cpp
+--- a/build.cmd
++++ b/build.cmd
+@@ -104,5 +104,5 @@
+     "%ROOT%\src\rules\evaluator.cpp" ^
+     "%ROOT%\src\engine\clash_dp.cpp" ^
+-    "%ROOT%\src\engine\decider.cpp" ^
++    "%ROOT%\bridge\loader_client.cpp" ^
+     "%ROOT%\src\engine\global_repair.cpp" ^
+     "%ROOT%\src\state\singleton_capture.cpp" ^
+@@ -117,5 +117,5 @@
+     "%ROOT%\src\bootstrap\runtime_init.cpp" ^
+     "%ROOT%\src\ui\d2d_widgets.cpp" ^
+-    "%ROOT%\src\ui\overlay_window.cpp" ^
++    "%ROOT%\bridge\overlay_proxy.cpp" ^
+     "%ROOT%\src\dllmain.cpp" ^
+     /link /nologo /DLL /OUT:"%OUT_DIR%\SmartP.dll" /IMPLIB:"%OBJ_ROOT%\dll\SmartP.lib" ^
+--- a/src/bootstrap/runtime_init.cpp
++++ b/src/bootstrap/runtime_init.cpp
+@@ -102,33 +102,7 @@
+     LogInfo("bootstrap", "SmartP v2 runtime bootstrap starting.");
+ 
+-    // 2. Initialize ToggleBus from compile-time built-in rules and load persisted INI toggles.
++    // Selection preferences belong to the desktop strategy plugin. The legacy
++    // API can still disable dispatch for the current session.
+     g_toggleBus.InitFromRegistry();
+-    {
+-        size_t metaCount = 0;
+-        const RuleMeta* metas = GetBuiltinRuleMetas(metaCount);
+-        ToggleState loaded = g_toggleBus.GetSnapshot();
+-        bool fileFound = false;
+-        std::string loadErr;
+-        if (ToggleStore::Load(loaded, metas, metaCount, ToggleStore::DefaultPath(), &fileFound, &loadErr)) {
+-            if (fileFound) {
+-                g_toggleBus.ApplyState(loaded, false);
+-                LogInfo("bootstrap", "Loaded persisted toggle state from toggles.ini.");
+-            } else {
+-                LogInfo("bootstrap", "No existing toggles.ini found; using built-in defaults.");
+-            }
+-        } else {
+-            LogWarn("bootstrap", "Failed to load toggles.ini (" + loadErr + "); using built-in defaults.");
+-        }
+-
+-        // Persist user toggle edits atomically whenever UI or API mutates toggles.
+-        g_persistCallbackToken = g_toggleBus.AddChangeCallback([](const ToggleState& updated) {
+-            size_t cnt = 0;
+-            const RuleMeta* m = GetBuiltinRuleMetas(cnt);
+-            std::string saveErr;
+-            if (!ToggleStore::Save(updated, m, cnt, ToggleStore::DefaultPath(), &saveErr)) {
+-                LogWarn("config", "Failed to persist toggles.ini: " + saveErr);
+-            }
+-        });
+-    }
+ 
+     g_toggleBus.SetRuntimeFlags(false, false, false, u8"正在初始化自检...");
+--- a/include/smartp/snapshot.h
++++ b/include/smartp/snapshot.h
+@@ -856,8 +856,9 @@
+     os << "{" << nl;
+     WriteIndent(os, indent + 1, pretty); os << "\"slotId\": " << sl.slotId << "," << nl;
+-    WriteIndent(os, indent + 1, pretty); os << "\"ownerInstanceId\": " << sl.ownerInstanceId << "," << nl;
++    WriteIndent(os, indent + 1, pretty); os << "\"ownerInstanceId\": " << "\"" << sl.ownerInstanceId << "\"," << nl;
+     WriteIndent(os, indent + 1, pretty); os << "\"ownerPersonalityId\": " << sl.ownerPersonalityId << "," << nl;
+     WriteIndent(os, indent + 1, pretty); os << "\"isAlly\": " << (sl.isAlly ? "true" : "false") << "," << nl;
+     WriteIndent(os, indent + 1, pretty); os << "\"speed\": " << sl.speed << "," << nl;
++    WriteIndent(os, indent + 1, pretty); os << "\"bottomSkillTier\": " << sl.bottomSkillTier << "," << nl;
+     WriteIndent(os, indent + 1, pretty); os << "\"equippedDefenseSkillIndex\": " << sl.equippedDefenseSkillIndex << "," << nl;
+     WriteIndent(os, indent + 1, pretty); os << "\"currentTargetSlotIds\": [";
+@@ -897,4 +898,6 @@
+     detail::WriteIndent(os, 1, pretty); os << "\"isSchemaBuildMode\": " << (snap.isSchemaBuildMode ? "true" : "false") << "," << nl;
+     detail::WriteIndent(os, 1, pretty); os << "\"hasThreatData\": " << (snap.hasThreatData ? "true" : "false") << "," << nl;
++    detail::WriteIndent(os, 1, pretty); os << "\"envyAbsoluteResonanceTotal\": " << snap.envyAbsoluteResonanceTotal << "," << nl;
++    detail::WriteIndent(os, 1, pretty); os << "\"envyResonanceCount\": " << snap.envyResonanceCount << "," << nl;
+     detail::WriteIndent(os, 1, pretty); os << "\"hasBuffData\": " << (snap.hasBuffData ? "true" : "false") << "," << nl;
+     detail::WriteIndent(os, 1, pretty); os << "\"hasAwakenData\": " << (snap.hasAwakenData ? "true" : "false") << "," << nl;
+@@ -907,5 +910,5 @@
+         detail::WriteIndent(os, 2, pretty); os << "{" << nl;
+         detail::WriteIndent(os, 3, pretty); os << "\"unitId\": " << u.unitId << "," << nl;
+-        detail::WriteIndent(os, 3, pretty); os << "\"instanceId\": " << u.instanceId << "," << nl;
++        detail::WriteIndent(os, 3, pretty); os << "\"instanceId\": " << "\"" << u.instanceId << "\"," << nl;
+         detail::WriteIndent(os, 3, pretty); os << "\"personalityId\": " << u.personalityId << "," << nl;
+         detail::WriteIndent(os, 3, pretty); os << "\"isAlly\": " << (u.isAlly ? "true" : "false") << "," << nl;
+@@ -921,4 +924,6 @@
+         detail::WriteIndent(os, 3, pretty); os << "\"offenseLevel\": " << u.offenseLevel << "," << nl;
+         detail::WriteIndent(os, 3, pretty); os << "\"defenseLevel\": " << u.defenseLevel << "," << nl;
++    detail::WriteIndent(os, 3, pretty); os << "\"reloadTriggered\": " << (u.reloadTriggered ? "true":"false") << "," << nl;
++    detail::WriteIndent(os, 3, pretty); os << "\"cocoonPassiveConsumed\": " << (u.cocoonPassiveConsumed ? "true":"false") << "," << nl;
+         detail::WriteIndent(os, 3, pretty); os << "\"remainingCounters\": " << u.remainingCounters << "," << nl;
+         detail::WriteIndent(os, 3, pretty); os << "\"keywords\": [";

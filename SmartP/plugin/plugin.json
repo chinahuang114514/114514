@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "id": "smart-p",
+  "name": "智能 P 键",
+  "version": "2.1.0",
+  "description": "自动选招、拼点与守备",
+  "entry": "SmartP.Strategy.exe",
+  "capabilities": ["decision", "settings"]
+}

@@ -1,0 +1,7 @@
+/dist/
+/build/
+/.vs/
+/qa/*.exe
+/qa/*.obj
+/qa/*.lib
+/qa/*.pdb
