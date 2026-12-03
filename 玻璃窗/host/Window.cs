@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace LimbusLoader {
     sealed class Dashboard : Form {
-        internal const string Caption = "边狱巴士 · 插件管理";
+        internal const string Caption = "玻璃窗";
         const int HeaderBottom = 88, ListTop = 128, RowHeight = 74, RowGap = 8, BottomSpace = 100;
         readonly Catalog catalog;
         readonly MenuArt art = new MenuArt();
@@ -287,8 +287,8 @@ namespace LimbusLoader {
             art.DrawTitlePlate(g,new Rectangle(U(6),U(6),w-2*U(6),U(HeaderBottom-6)),minimize.Left-U(11));
             ModuleMark.Draw(g,new Rectangle(left,U(19),U(49),U(49)));
             int titleX = U(81), titleWidth = minimize.Left-titleX-U(8);
-            MenuArt.Type(g,"SMARTP / PLUGIN LOADER",art.Code,new Rectangle(titleX,U(18),titleWidth,U(19)),MenuArt.Gold,0);
-            MenuArt.Type(g,"插件管理",art.Heading,new Rectangle(titleX,U(35),titleWidth,U(36)),MenuArt.Ivory,0);
+            MenuArt.Type(g,"插件管理",art.Action,new Rectangle(titleX,U(18),titleWidth,U(19)),MenuArt.Gold,0);
+            MenuArt.Type(g,Caption,art.Heading,new Rectangle(titleX,U(35),titleWidth,U(36)),MenuArt.Ivory,0);
 
             string listTitle = "已安装插件";
             int sectionWidth = art.TextWidth(listTitle,art.Action)+U(19);
@@ -347,16 +347,22 @@ namespace LimbusLoader {
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
         [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window,int command);
+        internal static string DefaultProfile(string localData) {
+            string current = Path.Combine(localData,Dashboard.Caption,"Loader");
+            string legacy = Path.Combine(localData,"SmartP","Loader");
+            return !Directory.Exists(current) && Directory.Exists(legacy) ? legacy : current;
+        }
         [STAThread] static int Main() {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             string home = AppDomain.CurrentDomain.BaseDirectory;
             string profile = Environment.GetEnvironmentVariable("SMARTP_LOADER_PROFILE") ??
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SmartP","Loader");
+                DefaultProfile(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
             bool first;
             using (var mutex=new Mutex(true,"Local\\SmartP.Loader.v1",out first)) {
                 if (!first) {
                     var window = FindWindow(null,Dashboard.Caption);
+                    if (window==IntPtr.Zero) window=FindWindow(null,"边狱巴士 · 插件管理");
                     if (window!=IntPtr.Zero) {
                         if (IsIconic(window)) ShowWindowAsync(window,9);
                         SetForegroundWindow(window);

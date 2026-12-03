@@ -1026,7 +1026,7 @@ private:
         const float titleLeft = card.left + 65.0f;
         const float titleOpacity = std::clamp(1.0f - collapseT_ * 2.4f, 0.0f, 1.0f);
         brush_->SetColor(WithAlpha(Palette::kBrass, titleOpacity));
-        DrawTextRect(dcTarget_, dwFactory_, typo_.brandCompact, L"SMART P",
+        DrawTextRect(dcTarget_, dwFactory_, typo_.brandCompact, L"玻璃窗",
                      D2D1::RectF(titleLeft, cy - 26.0f, card.right - 155.0f, cy - 7.0f), brush_);
         brush_->SetColor(WithAlpha(Palette::kTextPrimary, titleOpacity));
         DrawTextRect(dcTarget_, dwFactory_, typo_.brand, L"作战指令",
@@ -1081,7 +1081,7 @@ private:
                                                card.left + 31.0f, cy + 10.0f), brush_);
         const auto brandRect = D2D1::RectF(card.left+38,cy-12,card.left+117,cy+12);
         brush_->SetColor(Palette::kTextPrimary);
-        DrawTextRect(dcTarget_, dwFactory_, typo_.brandCompact, L"SMART P", brandRect, brush_);
+        DrawTextRect(dcTarget_, dwFactory_, typo_.brandCompact, L"玻璃窗", brandRect, brush_);
 
         // Expand chevron button on right.
         chevronBtnRect_ = D2D1::RectF(card.right - 10.0f - 26.0f, cy - 13.0f, card.right - 10.0f, cy + 13.0f);
@@ -1485,7 +1485,7 @@ public:
         hwnd_ = CreateWindowExW(
             exStyle,
             kOverlayClassName,
-            L"SmartP v2 Overlay",
+            L"玻璃窗 · 作战指令",
             style,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

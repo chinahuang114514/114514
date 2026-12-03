@@ -24,7 +24,7 @@ namespace LimbusLoader {
         var m=new JavaScriptSerializer().Deserialize<Manifest>(File.ReadAllText(path,Encoding.UTF8));
         if(m==null || m.api!=1 || !Regex.IsMatch(m.id??"","^[a-z0-9][a-z0-9._-]{0,63}$") ||
            string.IsNullOrWhiteSpace(m.name) || string.IsNullOrWhiteSpace(m.version) ||
-           string.IsNullOrWhiteSpace(m.entry) || !Regex.IsMatch(m.entry,@"^[a-zA-Z0-9_.-]+\.exe$",RegexOptions.IgnoreCase) ||
+           string.IsNullOrWhiteSpace(m.entry) || !Regex.IsMatch(m.entry,@"\A[\p{L}\p{Nd}_.-]+\.exe\z",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
            m.capabilities==null || m.capabilities.Length==0 ||
            m.capabilities.Any(c=>c!="decision" && c!="turn" && c!="settings"))
             throw new InvalidDataException("插件清单不兼容");

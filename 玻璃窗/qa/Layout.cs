@@ -82,11 +82,26 @@ class Layout {
         try {
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             string app=Path.GetFullPath(args[0]),qa=Path.GetFullPath(args[1]);Directory.CreateDirectory(qa);
-            var asm=Assembly.LoadFrom(Path.Combine(app,"SmartP.Loader.exe"));
+            var asm=Assembly.LoadFrom(Path.Combine(app,"玻璃窗.exe"));
+            foreach (string file in new[]{"玻璃窗.exe",Path.Combine("plugins","smart-p","玻璃窗.智能P键.exe")}) {
+                var version=System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(app,file));
+                Check(version.ProductName=="玻璃窗" && version.OriginalFilename==Path.GetFileName(file),"Windows product name or filename");
+            }
+            var profilePath=asm.GetType("LimbusLoader.Program").GetMethod("DefaultProfile",BindingFlags.Static|BindingFlags.NonPublic);
+            var localData=Path.Combine(qa,"profile-path-"+Guid.NewGuid().ToString("N"));
+            var current=Path.Combine(localData,"玻璃窗","Loader");
+            var legacy=Path.Combine(localData,"SmartP","Loader");
+            Func<string> selected=()=>(string)profilePath.Invoke(null,new object[]{localData});
+            Check(selected()==current,"New profile path");
+            Directory.CreateDirectory(legacy);
+            Check(selected()==legacy,"Keep existing plugin settings");
+            Directory.CreateDirectory(current);
+            Check(selected()==current,"Prefer current profile");
             var type=asm.GetType("LimbusLoader.Catalog");
             using(var catalog=(IDisposable)Activator.CreateInstance(type,new object[]{Path.Combine(app,"plugins"),qa}))
             using(var view=(Form)Activator.CreateInstance(asm.GetType("LimbusLoader.Dashboard"),new object[]{catalog})){
                 type.GetMethod("Restore").Invoke(catalog,null);
+                Check(view.Text=="玻璃窗" && view.AccessibleName=="玻璃窗","Application title");
                 view.ShowInTaskbar=false;view.Opacity=0;view.Show();Application.DoEvents();
                 Check(view.Icon!=null && view.FormBorderStyle==FormBorderStyle.None,"Window chrome or icon");
                 int actual=(int)GetDpiForWindow(view.Handle);
@@ -102,7 +117,7 @@ class Layout {
                     var packed=(IntPtr)((screen.X&0xffff)|((screen.Y&0xffff)<<16));
                     Check(SendMessage(view.Handle,0x84,IntPtr.Zero,packed).ToInt32()==sample[2],"Drag or resize hit test");
                 }
-                using(var icon=Icon.ExtractAssociatedIcon(Path.Combine(app,"SmartP.Loader.exe")))
+                using(var icon=Icon.ExtractAssociatedIcon(Path.Combine(app,"玻璃窗.exe")))
                     Check(icon!=null && icon.Width>=16,"Missing shell icon");
                 foreach(int dpi in new[]{96,120,144,168,192}){
                     foreach(int width in new[]{474,556}){

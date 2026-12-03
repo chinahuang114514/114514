@@ -4,6 +4,6 @@
   "name": "智能 P 键",
   "version": "2.1.0",
   "description": "自动选招、拼点与守备",
-  "entry": "SmartP.Strategy.exe",
+  "entry": "玻璃窗.智能P键.exe",
   "capabilities": ["decision", "settings"]
 }

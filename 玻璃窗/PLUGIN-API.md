@@ -1,6 +1,6 @@
-# 桌面插件接口 v1
+# 玻璃窗插件接口 v1
 
-插件包是单独目录，包含根清单 `plugin.json` 及同目录的入口 EXE。清单示例见 `plugin/plugin.json`。id 使用小写 ASCII，api 为 1；name、version、entry 和 capabilities 必填。description 是管理器中的说明。
+插件包是单独目录，包含根清单 `plugin.json` 及同目录的入口 EXE。清单示例见 `plugin/plugin.json`。id 使用小写 ASCII，api 为 1；name、version、entry 和 capabilities 必填。description 是管理器中的说明。entry 是同目录下的 .exe 文件名，支持中文、字母、数字、下划线、连字符和点。
 
 ## 进程生命周期
 

@@ -32,14 +32,14 @@ void EnablePerMonitorDpiAwareness() {
 
 void PrintUsage() {
     std::wprintf(
-        L"SmartP.UiPreview — Standalone Direct2D Overlay Preview & Snapshot Harness\n"
+        L"玻璃窗.界面预览 — Standalone Direct2D Overlay Preview & Snapshot Harness\n"
         L"Usage:\n"
-        L"  SmartP.UiPreview.exe                                    Launch interactive overlay (F8 toggle, ESC quit)\n"
-        L"  SmartP.UiPreview.exe --snapshot <out.png>               Render expanded overlay to PNG/BMP\n"
-        L"  SmartP.UiPreview.exe --collapsed-snapshot <out.png>     Render collapsed 236x42 pill to PNG/BMP\n"
-        L"  SmartP.UiPreview.exe --all-off-snapshot <out.png>       Render all-off native-bypass state to PNG/BMP\n"
+        L"  玻璃窗.界面预览.exe                                    Launch interactive overlay (F8 toggle, ESC quit)\n"
+        L"  玻璃窗.界面预览.exe --snapshot <out.png>               Render expanded overlay to PNG/BMP\n"
+        L"  玻璃窗.界面预览.exe --collapsed-snapshot <out.png>     Render collapsed 236x42 pill to PNG/BMP\n"
+        L"  玻璃窗.界面预览.exe --all-off-snapshot <out.png>       Render all-off native-bypass state to PNG/BMP\n"
         L"  --scenario <battle|standby|unavailable|all-unavailable|no-rules|master-off>\n"
-        L"  SmartP.UiPreview.exe --dpi <scale>                      Override DPI scale (default 1.0)\n");
+        L"  玻璃窗.界面预览.exe --dpi <scale>                      Override DPI scale (default 1.0)\n");
 }
 
 void PopulatePreviewBus(smartp::ToggleBus& bus, const std::wstring& scenario) {
@@ -126,7 +126,7 @@ int wmain(int argc, wchar_t* argv[]) {
             }
             continue;
         }
-        std::fwprintf(stderr, L"[SmartP.UiPreview] Unknown or incomplete option: %ls\n", arg);
+        std::fwprintf(stderr, L"[玻璃窗.界面预览] Unknown or incomplete option: %ls\n", arg);
         PrintUsage();
         return 2;
     }
@@ -139,27 +139,27 @@ int wmain(int argc, wchar_t* argv[]) {
         bool allOk = true;
         if (!expandedOut.empty()) {
             const bool ok = smartp::OverlayUi::RenderSnapshotToFile(&bus, expandedOut.c_str(), false, dpiScale);
-            std::wprintf(L"[SmartP.UiPreview] Expanded snapshot -> %ls : %ls\n",
+            std::wprintf(L"[玻璃窗.界面预览] Expanded snapshot -> %ls : %ls\n",
                          expandedOut.c_str(), ok ? L"OK" : L"FAILED");
             allOk = allOk && ok;
         }
         if (!collapsedOut.empty()) {
             const bool ok = smartp::OverlayUi::RenderSnapshotToFile(&bus, collapsedOut.c_str(), true, dpiScale);
-            std::wprintf(L"[SmartP.UiPreview] Collapsed snapshot -> %ls : %ls\n",
+            std::wprintf(L"[玻璃窗.界面预览] Collapsed snapshot -> %ls : %ls\n",
                          collapsedOut.c_str(), ok ? L"OK" : L"FAILED");
             allOk = allOk && ok;
         }
         if (!allOffOut.empty()) {
             bus.DisableAll();
             const bool ok = smartp::OverlayUi::RenderSnapshotToFile(&bus, allOffOut.c_str(), false, dpiScale);
-            std::wprintf(L"[SmartP.UiPreview] All-off snapshot -> %ls : %ls\n",
+            std::wprintf(L"[玻璃窗.界面预览] All-off snapshot -> %ls : %ls\n",
                          allOffOut.c_str(), ok ? L"OK" : L"FAILED");
             allOk = allOk && ok;
         }
         return allOk ? 0 : 1;
     }
 
-    std::wprintf(L"[SmartP.UiPreview] Interactive overlay running (%zu rules). Press F8 to toggle, ESC to quit.\n",
+    std::wprintf(L"[玻璃窗.界面预览] Interactive overlay running (%zu rules). Press F8 to toggle, ESC to quit.\n",
                  bus.RuleCount());
     smartp::OverlayUi ui;
     return ui.RunStandalonePreview(&bus);

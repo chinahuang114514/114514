@@ -108,7 +108,7 @@ class Drag {
         try {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            var assembly=Assembly.LoadFrom(Path.Combine(Path.GetFullPath(args[0]),"SmartP.Loader.exe"));
+            var assembly=Assembly.LoadFrom(Path.Combine(Path.GetFullPath(args[0]),"玻璃窗.exe"));
             var catalogType=assembly.GetType("LimbusLoader.Catalog");
             using(var catalog=(IDisposable)Activator.CreateInstance(catalogType,new object[]{Path.GetFullPath(args[1]),Path.GetFullPath(args[2])}))
             using(var form=(Form)Activator.CreateInstance(assembly.GetType("LimbusLoader.Dashboard"),new object[]{catalog})) {

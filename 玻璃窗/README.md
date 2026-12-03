@@ -1,6 +1,6 @@
-# 边狱巴士插件管理器
+# 玻璃窗
 
-Windows x64。解压运行包后打开 `SmartP.Loader.exe`。第一次启动会启用随包提供的「智能 P 键」。点「设置」打开作战指令，F8 切换作战菜单显隐。管理器的「退出程序」和作战菜单的「退出」都会结束管理器及它启动的插件进程。「停用」只结束选中的插件。
+《边狱巴士》Windows x64 插件管理器。解压运行包后打开 `玻璃窗.exe`。第一次启动会启用随包提供的「智能 P 键」。点「设置」打开作战指令，F8 切换作战菜单显隐。管理器的「退出程序」和作战菜单的「退出」都会结束管理器及它启动的插件进程。「停用」只结束选中的插件。
 
 拖动顶栏即可移动管理器，双击顶栏切换最大化。管理器和智能 P 作战菜单以深色面板、黄铜细线和切角分组区分操作区域。面板、标识和控件均按显示器缩放比例绘制，文字使用系统字体实时排版。
 
@@ -21,11 +21,11 @@ Windows x64。解压运行包后打开 `SmartP.Loader.exe`。第一次启动会�
 
 ## 安装插件
 
-更新整个程序时，先点「退出程序」，再将 Windows 运行包解压到原目录并覆盖同名文件。单独更新智能 P 时，停用插件，将插件包中的两个文件覆盖到程序旁的 `plugins/smart-p`，点「刷新」后重新启用。
+更新时先点「退出程序」，将 Windows 运行包解压到原目录，再启动 `玻璃窗.exe`。旧版管理器需要随插件一并更新，才能识别中文入口文件名。单独更新智能 P 时，停用插件，将插件包中的两个文件覆盖到程序旁的 `plugins/smart-p`，点「刷新」后重新启用。
 
 把插件解压到一个单独目录，在「安装插件」中选择该目录的 `plugin.json`，然后点「启用」。安装会复制整个插件目录。入口程序以当前 Windows 用户身份在独立进程运行。每个插件有自己的开关和设置目录。管理器支持多个观察插件和一个同时生效的选招插件。
 
-插件目录在程序旁的 `plugins`。启用记录和插件配置在 `%LOCALAPPDATA%\SmartP\Loader`。智能 P 首次读取既有的 `%LOCALAPPDATA%\SmartP\toggles.ini`，后续调整保存在自己的插件目录配置中。
+插件目录在程序旁的 `plugins`。新安装的启用记录和插件配置在 `%LOCALAPPDATA%\玻璃窗\Loader`。从旧版升级时沿用已有的 `%LOCALAPPDATA%\SmartP\Loader`。智能 P 首次读取既有的 `%LOCALAPPDATA%\SmartP\toggles.ini`，后续调整保存在自己的插件目录配置中。
 
 ## 游戏回合数据
 
@@ -39,4 +39,4 @@ v2.0.3 回合数据会过滤 E.G.O，也没有逐张技能的指令印记。使�
 
 ## 开发与构建
 
-源码根目录含 `build.ps1`。在 Windows 上以 Zig 0.13.0 执行 `.\build.ps1 -Zig <zig.exe 路径>`，输出在 `dist`。管理器使用 Windows .NET Framework 4.x 的 64 位 C# 编译器。智能 P 插件使用 C++17、Direct2D 和 DirectWrite。回合协议见 `PLUGIN-API.md`。构建后运行 `python qa/tactics.py dist/plugins/smart-p/SmartP.Strategy.exe` 可用独立配置回放选招用例。
+源码根目录含 `build.ps1`。在 Windows 上以 Zig 0.13.0 执行 `.\build.ps1 -Zig <zig.exe 路径>`，输出在 `dist`。管理器使用 Windows .NET Framework 4.x 的 64 位 C# 编译器。智能 P 插件使用 C++17、Direct2D 和 DirectWrite。回合协议见 `PLUGIN-API.md`。构建后运行 `python qa/tactics.py dist/plugins/smart-p/玻璃窗.智能P键.exe` 可用独立配置回放选招用例。

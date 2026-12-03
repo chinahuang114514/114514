@@ -29,15 +29,15 @@ namespace LimbusLoader {
     [STAThread]static int Main(string[] args){
         try{
             string app=Path.GetFullPath(args[0]),sandbox=Path.GetFullPath(args[1]);
-            string exe=Path.Combine(app,"SmartP.Loader.exe");
-            string workerExe=Path.Combine(app,"plugins","smart-p","SmartP.Strategy.exe");
+            string exe=Path.Combine(app,"玻璃窗.exe");
+            string workerExe=Path.Combine(app,"plugins","smart-p","玻璃窗.智能P键.exe");
             foreach(bool viaSettings in new[]{false,true}){
                 var start=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true};
                 start.EnvironmentVariables["SMARTP_LOADER_PROFILE"]=sandbox;
                 using(var manager=Process.Start(start)){
                     Ensure(SpinWait.SpinUntil(()=>{manager.Refresh();return manager.MainWindowHandle!=IntPtr.Zero;},7000),"Manager window missing");
                     Process worker=null;
-                    Ensure(SpinWait.SpinUntil(()=>{foreach(var p in Process.GetProcessesByName("SmartP.Strategy"))if(IsUnder(p,workerExe)){worker=p;return true;}return false;},3000),"Worker missing");
+                    Ensure(SpinWait.SpinUntil(()=>{foreach(var p in Process.GetProcessesByName("玻璃窗.智能P键"))if(IsUnder(p,workerExe)){worker=p;return true;}return false;},3000),"Worker missing");
                     using(worker){
                         Console.WriteLine(viaSettings ? "Testing overlay exit" : "Testing manager exit");
                         if(!viaSettings)EndViaButton(manager);
