@@ -99,6 +99,7 @@ struct ToggleState {
     bool indexDonGuardFirst = false;
     bool dingEgoFinisher = true;
     bool dingEgoRefill = false;
+    bool autoPressP = false;
     bool enabled[kMaxRules] = {};
     bool degraded[kMaxRules] = {};
     char degradedReason[kMaxRules][kMaxDegradedReasonBytes] = {};
@@ -169,6 +170,7 @@ struct ToggleState {
         indexDonGuardFirst = false;
         dingEgoFinisher = true;
         dingEgoRefill = false;
+        autoPressP = false;
     }
 
     void ResetDefaults() noexcept {
@@ -278,6 +280,7 @@ public:
             state_.indexDonGuardFirst = loaded.indexDonGuardFirst;
             state_.dingEgoFinisher = loaded.dingEgoFinisher;
             state_.dingEgoRefill = loaded.dingEgoRefill;
+            state_.autoPressP = loaded.autoPressP;
             const size_t n = state_.ruleCount <= kMaxRules ? state_.ruleCount : kMaxRules;
             for (size_t i = 0; i < n; ++i) {
                 state_.enabled[i] = loaded.enabled[i];

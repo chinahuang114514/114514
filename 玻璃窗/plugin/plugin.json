@@ -2,7 +2,7 @@
   "api": 1,
   "id": "smart-p",
   "name": "智能 P 键",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "自动选招、拼点与守备",
   "entry": "玻璃窗.智能P键.exe",
   "capabilities": ["decision", "settings"]

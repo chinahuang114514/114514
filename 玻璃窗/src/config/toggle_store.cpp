@@ -105,6 +105,7 @@ constexpr PriorityKey kPriorityKeys[] = {
     {"index_don_guard_first", &ToggleState::indexDonGuardFirst},
     {"ding_ego_finisher", &ToggleState::dingEgoFinisher},
     {"ding_ego_refill", &ToggleState::dingEgoRefill},
+    {"auto_press_p", &ToggleState::autoPressP},
 };
 
 }  // namespace

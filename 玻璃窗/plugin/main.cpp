@@ -4,7 +4,9 @@
 #include "plan_wire.h"
 #include <iostream>
 #include <filesystem>
+#include <fstream>
 #include <string>
+#include <windows.h>
 namespace fs=std::filesystem;
 namespace smartp {
 std::string WideToUtf8(const std::wstring& value) {
@@ -22,6 +24,21 @@ std::wstring GetLocalAppDataSmartPDir() {
 }
 static void ExitHost() { std::cerr << "HOST_EXIT" << std::endl; }
 
+static void SyncAutoPressFlag(bool enabled) {
+    try {
+        std::error_code ec;
+        const auto dir = fs::path(smartp::GetLocalAppDataSmartPDir());
+        const auto flag = dir / L"auto-press.flag";
+        if (enabled) {
+            fs::create_directories(dir, ec);
+            std::ofstream out(flag, std::ios::binary | std::ios::trunc);
+        } else {
+            fs::remove(flag, ec);
+        }
+    } catch (...) {
+    }
+}
+
 int main(int argc,char** argv) {
     using namespace smartp;
     if(argc!=2 || std::string(argv[1])!="--plugin") return 2;
@@ -38,7 +55,11 @@ int main(int argc,char** argv) {
         ToggleStore::Load(initial,metas,count,ToggleStore::DefaultPath());
     }
     bus.ApplyState(initial,false);
-    bus.AddChangeCallback([&](const ToggleState& state){ToggleStore::Save(state,metas,count,path);});
+    SyncAutoPressFlag(initial.autoPressP);
+    bus.AddChangeCallback([&](const ToggleState& state){
+        ToggleStore::Save(state,metas,count,path);
+        SyncAutoPressFlag(state.autoPressP);
+    });
     bus.SetRuntimeFlags(true,true,false);
     OverlayUi ui;
     if (!ui.Start(&bus,nullptr,ExitHost,false)) return 3;
@@ -70,6 +91,17 @@ int main(int argc,char** argv) {
                 std::cout << "ERROR\tSnapshot" << std::endl;continue;
             }
             const auto mode=line.substr(5,sep-5)=="damage"?AutoSelectMode::MaxDamage:AutoSelectMode::WinRate;
+            if(fs::exists(fs::path(GetLocalAppDataSmartPDir())/L"dump-turns.flag")) {
+                std::error_code ec;
+                const auto dir=fs::path(GetLocalAppDataSmartPDir())/L"turns";
+                fs::create_directories(dir,ec);
+                SYSTEMTIME st{}; GetLocalTime(&st);
+                wchar_t name[64]{};
+                swprintf_s(name,L"%04d%02d%02d-%02d%02d%02d-%s.json",st.wYear,st.wMonth,st.wDay,
+                           st.wHour,st.wMinute,st.wSecond,mode==AutoSelectMode::MaxDamage?L"dmg":L"win");
+                std::ofstream out(dir/name,std::ios::binary);
+                out<<line.substr(sep+1);
+            }
             auto state=bus.GetSnapshot(), degraded=state;
             const auto plan=DecideTurn(snap,state,mode,&degraded);
             for(size_t i=0;i<count;++i) bus.SetDegraded(i,degraded.degraded[i],degraded.degradedReason[i]);

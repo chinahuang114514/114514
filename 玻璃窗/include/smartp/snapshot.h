@@ -773,8 +773,11 @@ inline SlotView ParseSlotView(const JsonValue& obj, bool defaultAlly) {
     }
     if (const auto* ep = obj.Get("enemyPlannedSkill")) {
         if (ep->type == JsonValue::Type::Object) {
-            sl.enemyPlannedSkill = ParseSkillView(*ep);
-            sl.hasEnemyPlannedSkill = true;
+            SkillView parsed = ParseSkillView(*ep);
+            if (parsed.id != 0 || parsed.basePower > 0 || !parsed.coins.empty()) {
+                sl.enemyPlannedSkill = std::move(parsed);
+                sl.hasEnemyPlannedSkill = true;
+            }
         }
     }
     return sl;

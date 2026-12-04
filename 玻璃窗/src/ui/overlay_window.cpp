@@ -119,6 +119,7 @@ constexpr PriorityChoice kPriorities[] = {
     {L"食指堂吉诃德", {L"指令优先", L"解放优先"}, &ToggleState::indexDonGuardFirst},
     {L"定事务所 E.G.O（可多选）", {L"光斩优先", L"缺色补札"},
      &ToggleState::dingEgoFinisher, &ToggleState::dingEgoRefill},
+    {L"回合自动按 P", {L"手动按 P", L"自动按 P"}, &ToggleState::autoPressP},
 };
 
 const wchar_t* GroupLabelWide(RuleGroup g) {

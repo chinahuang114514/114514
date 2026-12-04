@@ -21,6 +21,15 @@ bool contains(const std::vector<int>& ids, int id) {
     return std::find(ids.begin(), ids.end(), id) != ids.end();
 }
 
+// Index 人格身上带着当前回合的指令阶段（IndexPrescriptYi_0..3 等）。
+bool hasPrescriptStage(const UnitView& u) {
+    static const char* kPrefixes[] = {"IndexPrescriptYi_", "IndexPrescriptDon_", "IndexPrescriptFaust_"};
+    for (const char* prefix : kPrefixes)
+        for (int i = 0; i < 4; ++i)
+            if (has(u, std::string(prefix) + std::to_string(i))) return true;
+    return false;
+}
+
 bool sameOwner(const SlotView& a, const SlotView& b) {
     return a.ownerInstanceId && b.ownerInstanceId ? a.ownerInstanceId == b.ownerInstanceId
         : a.ownerPersonalityId != 0 && a.ownerPersonalityId == b.ownerPersonalityId;
@@ -56,6 +65,7 @@ struct Choices {
             const CompiledRulePass& p, const TurnPlan& pl)
         : snap(s), slot(sl), unit(u), pass(p), plan(pl) {
         const auto ban = pass.ComputeBanSet(s, sl, &u);
+        const bool prescriptUnit = hasPrescriptStage(u);
         for (int i = 0; i < int(sl.availableSkills.size()); ++i) {
             const auto& k = sl.availableSkills[i];
             if (!k.usable || (k.IsDefense() && ban.IsDefenseBanned(k.defType))) continue;
@@ -64,12 +74,14 @@ struct Choices {
             for (const auto& e : s.enemySlots) {
                 const auto* foe = s.FindUnitForSlot(e);
                 if ((foe && !foe->alive) || ban.IsSkillBanned(k, sl, foe)) continue;
+                // 指令标对象即使没有指向本槽位也可以主动打过去，否则指令永远只能在“对方正好打你”时成立。
+                const bool prescriptFoe = prescriptUnit && foe && has(*foe, "IndexPrescriptTargetToEnemy");
                 const auto* enemySkill = e.GetEnemyPlannedSkill();
                 auto it = p.effectiveThreatIndex.find(e.slotId);
                 bool incoming = it != p.effectiveThreatIndex.end() && contains(it->second, sl.slotId);
                 bool targeted = contains(sl.currentTargetSlotIds, e.slotId);
                 if (k.targetFixed && !targeted) continue;
-                if (s.encounterType != EncounterType::AbnormalityFocused && !targeted && !incoming &&
+                if (!prescriptFoe && s.encounterType != EncounterType::AbnormalityFocused && !targeted && !incoming &&
                     !(s.enemySlots.size() == 1 && sl.currentTargetSlotIds.empty())) continue;
                 bool redirect = s.encounterType == EncounterType::AbnormalityFocused && sl.speed > e.speed &&
                                 enemySkill && !enemySkill->targetFixed;
@@ -109,6 +121,48 @@ struct Choices {
         return false;
     }
 
+    bool isIncoming(int target) const {
+        auto it = pass.effectiveThreatIndex.find(target);
+        return it != pass.effectiveThreatIndex.end() && contains(it->second, slot.slotId);
+    }
+
+    // 速度更快的 Native 队友（尚未被策略覆写）大概率会由原版自动接走瞄准自己的敌槽，
+    // 慢速食指槽若抢指该敌槽会被原版更快队友顶掉拼点、变成单方面攻击。
+    bool likelyClashedByFasterNativeAlly(int target) const {
+        if (snap.encounterType != EncounterType::AbnormalityFocused) return false;
+        auto it = pass.effectiveThreatIndex.find(target);
+        if (it == pass.effectiveThreatIndex.end()) return false;
+        for (int allySlotId : it->second) {
+            if (allySlotId == slot.slotId) continue;
+            const auto* other = snap.FindMySlot(allySlotId);
+            if (!other || other->speed <= slot.speed) continue;
+            const auto* a = plan.FindActionForSlot(allySlotId);
+            if (!a || a->kind == ActionKind::Native) return true;
+        }
+        return false;
+    }
+
+    // 若已有速度不低于本槽（且更早提交）的己方槽接走了该敌槽拼点，本槽再指过去就是单方面攻击（必中）。
+    bool oneSidedBehindClash(int target) const {
+        for (const auto& a : plan.actions) {
+            if (a.mySlotId == slot.slotId || a.targetEnemySlotId != target) continue;
+            const auto* other = snap.FindMySlot(a.mySlotId);
+            const auto* e = snap.FindEnemySlot(target);
+            if (!other || !e || a.chosenSkillIndex < 0 || size_t(a.chosenSkillIndex) >= other->availableSkills.size()) continue;
+            const auto& k = other->availableSkills[a.chosenSkillIndex];
+            const auto* es = e->GetEnemyPlannedSkill();
+            auto it = pass.effectiveThreatIndex.find(target);
+            if (k.canDuel && es && es->canDuel && it != pass.effectiveThreatIndex.end() &&
+                (contains(it->second, a.mySlotId) || (!es->targetFixed && other->speed > e->speed &&
+                  snap.encounterType == EncounterType::AbnormalityFocused)) &&
+                (a.kind == ActionKind::Clash || a.kind == ActionKind::RuleForce) &&
+                (other->speed > slot.speed || (other->speed == slot.speed && other->slotId < slot.slotId))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     const Option* current(const PlannedSlotAction& a) const {
         for (const auto& o : options)
             if (o.index == a.chosenSkillIndex && o.target == a.targetEnemySlotId) return &o;
@@ -134,21 +188,22 @@ struct Choices {
 const double skip = -HUGE_VAL;
 
 void select(const Choices& c, const Option& o, const char* id, PlannedSlotAction& a, TurnPlan& plan) {
-    if (a.ruleId.empty()) ++plan.ruleHitCount;
+    const bool hasRule = id && id[0] != '\0';
+    if (hasRule && a.ruleId.empty()) ++plan.ruleHitCount;
     const auto& k = c.skill(o);
     a.chosenSkillIndex = o.index;
     a.chosenSkillId = k.id;
     a.targetEnemySlotId = o.target;
     a.useDefenseSkill = k.IsDefense();
-    a.tier = DecisionTier::RuleForce;
+    a.tier = hasRule ? DecisionTier::RuleForce : DecisionTier::ClashWin;
     a.kind = o.clash ? ActionKind::Clash : k.IsDefense() ? ActionKind::Guard : ActionKind::Unopposed;
     a.winRate = o.win;
     a.l0WinRate = 0;
     a.expectedDealt = (k.IsAttack() || k.defType == DefenseType::Counter) ? o.damage * (o.clash ? o.win : 1) : 0;
     a.expectedTaken = 0;
     a.netScore = a.expectedDealt;
-    a.ruleId = id;
-    a.reason = std::string("TACTIC:") + id;
+    a.ruleId = hasRule ? id : "";
+    a.reason = hasRule ? (std::string("TACTIC:") + id) : std::string("CLASH_FIRST_YIELD");
 }
 
 const Option* defense(const Choices& c, int id) {
@@ -198,39 +253,122 @@ int unlock(const UnitView& u) {
     return u.GetBuffStack("UnlockBuff_Base");
 }
 
-const Option* indexCommand(const Choices& c) {
+bool isFavoredClash(const SkillView& k, double win) {
+    return k.HasTag("ClashFavored") || k.HasTag("ClashDominating") || win >= 0.55;
+}
+
+const Option* bestFreshClash(const Choices& c, bool markedOnly) {
+    return c.best([&](const Option& o) {
+        const auto& k = c.skill(o);
+        if (!k.IsAttack() || k.IsEgo()) return skip;
+        if (markedOnly && !marked(k)) return skip;
+        if (!o.clash || c.coveredElsewhere(o.target) || c.likelyClashedByFasterNativeAlly(o.target)) return skip;
+        auto* foe = c.foe(o);
+        const bool target = foe && has(*foe, "IndexPrescriptTargetToEnemy");
+        // 若带印记技能本身就能打成优势，优先保留带印记技能。
+        const bool favMarked = marked(k) && isFavoredClash(k, o.win);
+        return (favMarked ? 500.0 : 0.0) + 1000.0 * o.win + (target ? 20.0 : 0.0) +
+               (c.isIncoming(o.target) ? 5.0 : 0.0) + c.value(o) * 0.01;
+    });
+}
+
+const Option* bestFreshEvade(const Choices& c, int preferredTarget) {
+    return c.best([&](const Option& o) {
+        const auto& k = c.skill(o);
+        if (k.defType != DefenseType::Evade || o.target < 0) return skip;
+        if (c.coveredElsewhere(o.target) || c.likelyClashedByFasterNativeAlly(o.target)) return skip;
+        if (!o.clash && !c.isIncoming(o.target)) return skip;
+        return (o.target == preferredTarget ? 100.0 : 0.0) +
+               (c.isIncoming(o.target) ? 20.0 : 0.0) +
+               (o.clash ? 10.0 : 0.0) + o.win;
+    });
+}
+
+// 先优先把技能拼完，再做指令；若指令与拼点冲突则指令让步，但只要带印记技能本身是优势就仍以指令优先；
+// 若本槽所有攻击技能接拼点都是劣势（< 0.40）且有可用闪避，则换闪避保命。
+struct IndexDecision {
+    const Option* option = nullptr;
+    const char* ruleId = "id.index_prescript";
+    bool yieldedToClash = false;
+};
+
+IndexDecision indexCommand(const Choices& c) {
     int pid = c.unit.personalityId;
     const std::string prefix = pid == 10115 ? "IndexPrescriptYi_" : pid == 10314 ? "IndexPrescriptDon_" : "IndexPrescriptFaust_";
     int stage = -1;
     for (int i = 3; i >= 0; --i) if (has(c.unit, prefix + std::to_string(i))) { stage = i; break; }
-    if (stage < 0) return nullptr;
-    return c.best([&](const Option& o) {
+    if (stage < 0) return {};
+    const Option* pick = c.best([&](const Option& o) {
         const auto& k = c.skill(o);
         if (!k.IsAttack()) return skip;
         auto* foe = c.foe(o);
         bool target = foe && has(*foe, "IndexPrescriptTargetToEnemy");
-        const double chance = o.clash ? o.win : 1.0;
+        const bool covered = c.coveredElsewhere(o.target) || c.likelyClashedByFasterNativeAlly(o.target);
+        const bool freshClash = o.clash && !covered;
+        const bool oneSided = !o.clash || c.oneSidedBehindClash(o.target);
+        const double chance = oneSided ? 1.0 : o.win;
         double priority = 0;
         if (stage == 3) {
             if (k.IsEgo()) return skip;
             if (foe && foe->hp > 0 && chance * o.damage >= foe->hp) priority += 2;
+            priority += 0.5 * int(target);
         } else if (stage == 2 && pid == 10115) {
             if (k.IsEgo()) return skip;
             if (c.unit.GetBuffStack("StackYisangSpecialSkill") < 9) {
                 const int special = std::min(int(k.coins.size()), std::max(0, unlock(c.unit) + k.tier - 2));
                 if (!marked(k) && !special) return skip;
-                priority += int(marked(k)) + 2 * special * chance;
-            } else if (k.id == 1011505) priority += 3;
+                // 带印记技能若为优势或必中单方面，优先指令；否则兼顾赫尔墨斯叠层。
+                const double markBonus = (marked(k) && (!o.clash || isFavoredClash(k, o.win))) ? 2.5 : 1.5;
+                priority += markBonus * int(marked(k)) + special * chance + 0.5 * int(target);
+            } else {
+                if (k.id == 1011505) priority += 4;
+                priority += int(marked(k)) + int(target);
+            }
         } else {
             bool ok = marked(k) && !k.IsEgo();
             if (stage == 2) ok = awakening(k) || (ok && k.tier == 3 && (pid != 10314 || k.id == 1031407));
             if (!ok) return skip;
-            if (stage > 0 && chance < 0.01) return skip;
             priority += int(target) * 4 + chance;
             if (stage == 2 && !k.IsEgo() && chance >= 0.65) priority += 1;
         }
+        // 先优先把技能拼完：未被队友占用的新鲜拼点权重(+6)高于指令对象(+4)，
+        // 只有在没有空闲拼点需要接时才转打单方面指令对象。
+        if (freshClash) priority += 6.0;
+        else if (covered) priority -= 0.5;
+        if (freshClash && c.isIncoming(o.target)) priority += 0.05;
         return 1000 * priority + c.value(o);
     });
+
+    // 冲突检测：
+    // 1) 若指令方案本身已是「优势」新鲜拼点 -> 指令优先，不让步；
+    // 2) 若指令方案没去接空闲拼点或拼点劣势，而场上存在优势空闲拼点：
+    //    先看带印记技能自己能否打成优势空闲拼点（兼顾拼点+指令），不行再完全让步给最强拼点技能。
+    const Option* clash = bestFreshClash(c, false);
+    if (clash) {
+        const bool pickIsFresh = pick && pick->clash &&
+            !c.coveredElsewhere(pick->target) && !c.likelyClashedByFasterNativeAlly(pick->target);
+        const bool pickFavored = pickIsFresh && isFavoredClash(c.skill(*pick), pick->win);
+        if (!pickFavored) {
+            // 两个攻击技能都劣势（最强攻击拼点也 < 0.40）→ 若有闪避则换闪避
+            if (clash->win < 0.40 && (!pickIsFresh || pick->win < 0.40)) {
+                const int prefTarget = pickIsFresh ? pick->target : clash->target;
+                if (const Option* ev = bestFreshEvade(c, prefTarget)) {
+                    return {ev, "", true};
+                }
+            }
+            const bool targetConflict = !pickIsFresh && clash->win >= 0.45;
+            const bool skillConflict = pickIsFresh && pick->win < 0.55 &&
+                isFavoredClash(c.skill(*clash), clash->win) && clash->win >= pick->win + 0.20;
+            if (targetConflict || skillConflict) {
+                const Option* markedClash = bestFreshClash(c, true);
+                if (markedClash && isFavoredClash(c.skill(*markedClash), markedClash->win)) {
+                    return {markedClash, "id.index_prescript", false};
+                }
+                return {clash, "", true};
+            }
+        }
+    }
+    return {pick, "id.index_prescript", false};
 }
 
 double huntScore(const Choices& c, const Option& o) {
@@ -487,7 +625,7 @@ void protectCounts(const Snapshot& snap, const ToggleState& state, const Compile
         auto* pick = c.current(a);
         if (!pick) continue;
         auto eff = impact(c,*pick,ledger);
-        if (eff.rupture || eff.sinking) {
+        if ((eff.rupture || eff.sinking) && (state.protectCountsFirst || a.ruleId != "id.index_prescript")) {
             bool cover = pick->clash && !c.coveredElsewhere(pick->target);
             auto* better = c.best([&](const Option& o) {
                 const auto& k = c.skill(o);
@@ -537,7 +675,7 @@ bool AllowLegacySetup(const Snapshot& snap, const SlotView& slot, const UnitView
     bool conversion = rule == "id.don_10315" || rule == "id.rodion_10902" ||
                       (rule == "id.heathcliff_10710_dullahan" && has(*unit,"NightPathfinding"));
     if (!conversion) return true;
-    if (hasS3(slot) || !enabled(state,"gen.defense_s3")) return false;
+    if (hasS3(slot)) return false;
     int skill = unit->personalityId * 100 + 4;
     if (!hasDefense(slot, skill)) return false;
     for (const auto& a : plan.actions) {
@@ -553,6 +691,8 @@ void ApplyTacticalRules(const Snapshot& snap, const ToggleState& state, const Co
     std::map<const UnitView*, std::pair<double,size_t>> startup;
     std::map<size_t,std::pair<int,const char*>> setupIds;
     std::map<const UnitView*,int> conversions;
+    std::set<const UnitView*> prescriptCommitted;
+    std::set<const UnitView*> prescriptGuardFirst;
     for (size_t i = 0; i < plan.actions.size(); ++i) {
         auto& a = plan.actions[i];
         const auto& slot = snap.mySlots[i];
@@ -564,10 +704,14 @@ void ApplyTacticalRules(const Snapshot& snap, const ToggleState& state, const Co
         const char* id = nullptr;
         int setup = 0;
         if ((pid == 10115 || pid == 10314 || pid == 10214) && enabled(state,"id.index_prescript")) {
-            id = "id.index_prescript";
-            pick = indexCommand(c);
+            auto idxDec = indexCommand(c);
+            id = idxDec.ruleId;
+            pick = idxDec.option;
+            if (pick && !idxDec.yieldedToClash) prescriptCommitted.insert(u);
             bool guardFirst = (pid == 10115 && state.indexYiGuardFirst) || (pid == 10314 && state.indexDonGuardFirst);
-            if (guardFirst || !pick) {
+            if (guardFirst) prescriptGuardFirst.insert(u);
+            if ((guardFirst || !pick) && !idxDec.yieldedToClash) {
+                id = "id.index_prescript";
                 if (pid == 10115 && unlock(*u) < 2 && !has(*u,"IndexEvadeConsumed")) setup = 1011504;
                 if (pid == 10314 && unlock(*u) < 3 && hasDefense(slot,1031408)) setup = 1031408;
                 else if (pid == 10314 && unlock(*u) == 0) setup = 1031404;
@@ -584,25 +728,27 @@ void ApplyTacticalRules(const Snapshot& snap, const ToggleState& state, const Co
                 for (const auto& o : c.options) if (o.target == base->target && o.clash && c.skill(o).id == 1051204) pick = &o;
             }
         }
+        if (!pick && !setup && pid == 10212 && enabled(state,"id.faust_10212_s3_2") && !hasS3(slot) &&
+            u->GetBuffStack("EnhanceZilu") >= 10 && supportReady(c)) {
+            setup = 1021204; id = "id.faust_10212_s3_2";
+        }
         if (!pick && !setup && enabled(state,"gen.defense_s3")) {
-            if (pid == 10212 && enabled(state,"id.faust_10212_s3_2") && !hasS3(slot) &&
-                u->GetBuffStack("EnhanceZilu") >= 10 && supportReady(c)) {
-                setup = 1021204; id = "id.faust_10212_s3_2";
-            } else if (int converted = convertSkill(c)) {
+            if (int converted = convertSkill(c)) {
                 if (conversions[u] < (isMiddle(pid) ? 2 : 1)) {
                     id = "gen.defense_s3"; pick = defense(c,converted);
                     if (pick) ++conversions[u];
                 }
             }
         }
-        if (!pick && !setup && enabled(state,"id.defense_setup") && a.ruleId.empty()) {
-            setup = setupSkill(c);
-            if (setup) id = "id.defense_setup";
+        if (!pick && !setup && a.ruleId.empty()) {
             if (pid == 10710 && enabled(state,"id.heathcliff_10710_dullahan") && !has(*u,"NightPathfinding")) {
                 setup = 1071004; id = "id.heathcliff_10710_dullahan";
-            }
-            if (pid == 10512 && enabled(state,"id.meursault_10512") && snap.round == 1 && !u->reloadTriggered && !hasS3(slot)) {
+            } else if (pid == 10512 && enabled(state,"id.meursault_10512") && snap.round == 1 &&
+                       !u->reloadTriggered && !has(*u,"BulletPropellantSpecialAlly") && !hasS3(slot)) {
                 setup = 1051204; id = "id.meursault_10512";
+            } else if (enabled(state,"id.defense_setup")) {
+                setup = setupSkill(c);
+                if (setup) id = "id.defense_setup";
             }
         }
         if (pick) select(c,*pick,id,a,plan);
@@ -616,8 +762,14 @@ void ApplyTacticalRules(const Snapshot& snap, const ToggleState& state, const Co
     }
     for (const auto& entry : startup) {
         size_t i = entry.second.second;
-        Choices c(snap,snap.mySlots[i],*entry.first,pass,plan);
         auto [skill,id] = setupIds[i];
+        // 指令优先模式：只要本回合已有任一行动槽在执行指令，未带印记的其它槽位就不要强行切守备/闪避吃业。
+        if (std::string(id) == "id.index_prescript" &&
+            !prescriptGuardFirst.count(entry.first) &&
+            prescriptCommitted.count(entry.first)) {
+            continue;
+        }
+        Choices c(snap,snap.mySlots[i],*entry.first,pass,plan);
         if (auto o = defense(c,skill)) select(c,*o,id,plan.actions[i],plan);
     }
     protectCounts(snap,state,pass,plan);

@@ -113,7 +113,7 @@ bool SlotBanSet::IsSkillBanned(const SkillView& skill,
         bool matchesSkill = false;
         if (!tb.skillTag.empty() && SlotHasSkillWithTag(slot, tb.skillTag)) {
             matchesSkill = skill.HasTag(tb.skillTag);
-        } else if (tb.fallbackTier > 0) {
+        } else if (tb.skillTag != "TremorBurst" && tb.fallbackTier > 0) {
             matchesSkill = (skill.tier == tb.fallbackTier);
         }
         if (!matchesSkill) continue;

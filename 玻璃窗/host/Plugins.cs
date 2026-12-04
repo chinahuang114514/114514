@@ -19,12 +19,21 @@ namespace LimbusLoader {
     public string entry {get;set;}
     public string[] capabilities {get;set;}
 
+    static bool ValidEntryName(string entry) {
+        if(string.IsNullOrWhiteSpace(entry)) return false;
+        if(entry!=entry.Trim()) return false;
+        if(entry.StartsWith(".",StringComparison.Ordinal) || entry.Contains("..")) return false;
+        if(entry.IndexOf('/')>=0 || entry.IndexOf('\\')>=0) return false;
+        if(entry.IndexOfAny(Path.GetInvalidFileNameChars())>=0) return false;
+        return Regex.IsMatch(entry,@"^[^\x00-\x1F\\/:*?""<>|]+\.exe$",RegexOptions.IgnoreCase);
+    }
+
     public static Manifest Read(string path) {
         if(new FileInfo(path).Length>32768) throw new InvalidDataException("插件清单过大");
         var m=new JavaScriptSerializer().Deserialize<Manifest>(File.ReadAllText(path,Encoding.UTF8));
         if(m==null || m.api!=1 || !Regex.IsMatch(m.id??"","^[a-z0-9][a-z0-9._-]{0,63}$") ||
            string.IsNullOrWhiteSpace(m.name) || string.IsNullOrWhiteSpace(m.version) ||
-           string.IsNullOrWhiteSpace(m.entry) || !Regex.IsMatch(m.entry,@"\A[\p{L}\p{Nd}_.-]+\.exe\z",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+           !ValidEntryName(m.entry) ||
            m.capabilities==null || m.capabilities.Length==0 ||
            m.capabilities.Any(c=>c!="decision" && c!="turn" && c!="settings"))
             throw new InvalidDataException("插件清单不兼容");
@@ -116,6 +125,7 @@ namespace LimbusLoader {
  }
  public sealed class Catalog : IDisposable {
     public readonly string Root,Data;
+    public readonly GameMonitor Monitor=new GameMonitor();
     public readonly List<string> Problems=new List<string>();
     readonly object gate=new object();
     readonly Dictionary<string,Installed> items=new Dictionary<string,Installed>(StringComparer.OrdinalIgnoreCase);
@@ -176,7 +186,11 @@ namespace LimbusLoader {
                 if(p.Has("decision") && items.Values.Any(x=>x.Active!=null && x.Active.Alive && x.Has("decision")))
                     throw new InvalidOperationException("启用前需停用当前选招插件");
                 p.Active=new Worker(p,Path.Combine(Data,p.Info.id),()=>ExitRequested());
-            }else if(!on && p.Active!=null){p.Active.Dispose();p.Active=null;}
+                Monitor.Record("INFO","管理器","system","已启用插件："+p.Info.name+"（进程 "+p.Active.Pid+"）");
+            }else if(!on && p.Active!=null){
+                p.Active.Dispose();p.Active=null;
+                Monitor.Record("INFO","管理器","system","已停用插件："+p.Info.name);
+            }
             p.Error="";
             if(persist){enabled[id]=on;Save();}
         }
@@ -201,6 +215,8 @@ namespace LimbusLoader {
         }
         if(request=="IDLE"){foreach(var p in All){var w=p.Active;if(w!=null)w.Observe(request);}return "OK";}
         if(!(request.StartsWith("TURN\twin\t",StringComparison.Ordinal)||request.StartsWith("TURN\tdamage\t",StringComparison.Ordinal)))return "ERROR\tRequest";
+        string turnMode=request.StartsWith("TURN\tdamage\t",StringComparison.Ordinal)?"damage":"win";
+        var sw=Stopwatch.StartNew();
         Interlocked.Exchange(ref lastTurnTicks,DateTime.UtcNow.Ticks);
         Worker decision=null;
         lock(gate){
@@ -212,9 +228,18 @@ namespace LimbusLoader {
                 else if(p.Has("turn"))w.Observe(request);
             }
         }
-        if(decision==null)return "NATIVE";
-        try{var answer=decision.Call(request,650);return answer.StartsWith("PLAN\t",StringComparison.Ordinal)?answer:"NATIVE";}
-        catch{return "NATIVE";}
+        if(decision==null){Monitor.RecordTurn(turnMode,sw.Elapsed.TotalMilliseconds,"NO_DECISION_PLUGIN");return "NATIVE";}
+        try{
+            var answer=decision.Call(request,650);
+            var outAnswer=answer.StartsWith("PLAN\t",StringComparison.Ordinal)?answer:"NATIVE";
+            Monitor.RecordTurn(turnMode,sw.Elapsed.TotalMilliseconds,outAnswer);
+            return outAnswer;
+        }
+        catch(Exception ex){
+            Monitor.Record("ERROR","管理器","turn","插件选招超时/异常: "+ex.Message);
+            Monitor.RecordTurn(turnMode,sw.Elapsed.TotalMilliseconds,"TIMEOUT");
+            return "NATIVE";
+        }
     }
     static void CopyTree(string src,string dst){
         if((File.GetAttributes(src)&FileAttributes.ReparsePoint)!=0)throw new IOException("插件目录含重解析点");

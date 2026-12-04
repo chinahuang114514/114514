@@ -16,7 +16,9 @@ namespace LimbusLoader {
         readonly List<PluginRow> rows = new List<PluginRow>();
         readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer();
         readonly ToolTip tips = new ToolTip();
-        MenuButton install, refresh, exit, minimize, maximize, close, previous, next;
+        MenuButton install, refresh, eventsBtn, injectBtn, exit, minimize, maximize, close, previous, next;
+        EventLogWindow logWindow;
+        ConnectionSnapshot connSnap;
         Installed[] items = new Installed[0];
         int page, capacity, dpi = 96, active;
         string fingerprint, notice;
@@ -35,7 +37,9 @@ namespace LimbusLoader {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("loader.ico"))
             using (var embedded = new Icon(stream)) Icon = (Icon)embedded.Clone();
             install = Make("安装插件", ButtonKind.Install, Install);
-            refresh = Make("刷新", ButtonKind.Standard, () => { catalog.Scan(); Reload(); });
+            refresh = Make("刷新", ButtonKind.Standard, () => { catalog.Scan(); catalog.Monitor.TriggerPollAsync(); Reload(); });
+            eventsBtn = Make("事件日志", ButtonKind.Standard, OpenLogWindow);
+            injectBtn = Make("注入", ButtonKind.Enable, RunInject);
             exit = Make("退出程序", ButtonKind.Exit, Close);
             minimize = Make("最小化", ButtonKind.Minimize, () => WindowState = FormWindowState.Minimized);
             maximize = Make("最大化", ButtonKind.Maximize, ToggleMaximize);
@@ -45,10 +49,13 @@ namespace LimbusLoader {
             for (int i = 0; i < Controls.Count; i++) Controls[i].TabIndex = 100 + i;
             catalog.ExitRequested += RequestExit;
             watch.Interval = 600;
-            watch.Tick += (s,e) => { if (Fingerprint() != fingerprint) Reload(); };
+            watch.Tick += (s,e) => {
+                catalog.Monitor.TriggerPollAsync();
+                if (Fingerprint() != fingerprint) Reload();
+            };
             ready = true;
-            Size = new Size(556, InitialHeight());
-            Shown += (s,e) => { Reload(); watch.Start(); };
+            Size = new Size(620, InitialHeight());
+            Shown += (s,e) => { catalog.Monitor.TriggerPollAsync(); Reload(); watch.Start(); };
         }
         int InitialHeight() { return ListTop + BottomSpace + Math.Max(1, Math.Min(4,catalog.All.Length))*(RowHeight+RowGap) - RowGap; }
         int U(float n) { return art.U(n); }
@@ -90,12 +97,12 @@ namespace LimbusLoader {
             try { detected = (int)GetDpiForWindow(Handle); }
             catch (EntryPointNotFoundException) { using (var g = CreateGraphics()) detected = (int)g.DpiX; }
             ApplyDpi(detected > 0 ? detected : 96);
-            Size = new Size(U(556), U(InitialHeight()));
+            Size = new Size(U(620), U(InitialHeight()));
         }
         void ApplyDpi(int newDpi) {
             dpi = newDpi;
             art.SetDpi(dpi);
-            MinimumSize = new Size(U(474), U(ListTop + RowHeight + BottomSpace));
+            MinimumSize = new Size(U(580), U(ListTop + RowHeight + BottomSpace));
             foreach (var row in rows) row.Rescale();
             Arrange();
         }
@@ -180,9 +187,39 @@ namespace LimbusLoader {
         }
         protected override void OnResize(EventArgs e) { base.OnResize(e); if (ready) Arrange(); }
         string Fingerprint() {
+            var snap = catalog.Monitor.GetSnapshot(catalog.Problems.Count, catalog.Problems.Count > 0 ? catalog.Problems[0] : "");
             var value = new System.Text.StringBuilder(catalog.ReceivedTurn ? "1" : "0");
+            value.Append('|').Append(snap.Fingerprint);
             foreach (var p in catalog.All) value.Append('|').Append(p.Info.id).Append(p.Active!=null && p.Active.Alive).Append(p.Error);
             return value.ToString();
+        }
+        void OpenLogWindow() {
+            if (logWindow == null || logWindow.IsDisposed) {
+                logWindow = new EventLogWindow(catalog, AppDomain.CurrentDomain.BaseDirectory);
+            }
+            if (!logWindow.Visible) logWindow.Show();
+            if (logWindow.WindowState == FormWindowState.Minimized) logWindow.WindowState = FormWindowState.Normal;
+            logWindow.BringToFront();
+            logWindow.Activate();
+        }
+        void RunInject() {
+            ShowNotice("正在注入游戏桥接组件...");
+            injectBtn.Enabled = false;
+            catalog.Monitor.InjectAsync(AppDomain.CurrentDomain.BaseDirectory, (ok, msg) => {
+                if (IsHandleCreated && !IsDisposed) {
+                    BeginInvoke((Action)(() => {
+                        injectBtn.Enabled = true;
+                        Reload();
+                        ShowNotice(msg);
+                    }));
+                }
+            });
+        }
+        protected override void OnMouseClick(MouseEventArgs e) {
+            base.OnMouseClick(e);
+            if (e.Button == MouseButtons.Left && e.Y >= ClientSize.Height - U(86) && e.Y <= ClientSize.Height - U(56)) {
+                OpenLogWindow();
+            }
         }
         void RequestExit() {
             if (IsHandleCreated && !IsDisposed) try { BeginInvoke((Action)Close); } catch (InvalidOperationException) { }
@@ -199,8 +236,9 @@ namespace LimbusLoader {
             items = catalog.All;
             active = 0;
             foreach (var p in items) if (p.Active != null && p.Active.Alive) active++;
+            connSnap = catalog.Monitor.GetSnapshot(catalog.Problems.Count, catalog.Problems.Count > 0 ? catalog.Problems[0] : "");
             notice = null;
-            tips.SetToolTip(this, catalog.Problems.Count > 0 ? catalog.Problems[0] : null);
+            tips.SetToolTip(this, connSnap.Detail);
             fingerprint = Fingerprint();
             capacity = 0;
             Arrange();
@@ -266,6 +304,10 @@ namespace LimbusLoader {
                 int foot = h-U(54), bh = U(35);
                 install.SetBounds(margin,foot,install.NaturalWidth,bh);
                 refresh.SetBounds(install.Right+gap,foot,refresh.NaturalWidth,bh);
+                eventsBtn.SetBounds(refresh.Right+gap,foot,eventsBtn.NaturalWidth,bh);
+                bool showInject = connSnap != null && connSnap.GamePid > 0 && !connSnap.BridgeLoaded;
+                injectBtn.Visible = showInject;
+                if (showInject) injectBtn.SetBounds(eventsBtn.Right+gap,foot,injectBtn.NaturalWidth,bh);
                 exit.SetBounds(w-margin-exit.NaturalWidth,foot,exit.NaturalWidth,bh);
                 bool paging = PageCount>1;
                 next.Visible = previous.Visible = paging;
@@ -323,17 +365,22 @@ namespace LimbusLoader {
                 MenuArt.Type(g,"未安装插件",art.Body,new Rectangle(left,U(ListTop),right-left,U(RowHeight)),MenuArt.Muted,TextFormatFlags.HorizontalCenter);
             int cy = h-U(71), radius = U(4), cx = left+radius+1;
             var lamp = new[] {new Point(cx,cy-radius),new Point(cx+radius,cy),new Point(cx,cy+radius),new Point(cx-radius,cy)};
-            bool error = catalog.Problems.Count>0;
-            Color signal = error ? MenuArt.Fault : MenuArt.Gold;
-            if (catalog.ReceivedTurn || error) using (var brush=new SolidBrush(signal)) g.FillPolygon(brush,lamp);
+            var snap = connSnap ?? catalog.Monitor.GetSnapshot(catalog.Problems.Count, catalog.Problems.Count > 0 ? catalog.Problems[0] : "");
+            bool fault = snap.Level == ConnectionLevel.Fault || !string.IsNullOrEmpty(snap.LastReason);
+            bool activeOk = snap.Level == ConnectionLevel.ActiveBattle && string.IsNullOrEmpty(snap.LastReason);
+            bool filled = snap.Level != ConnectionLevel.NoGame;
+            Color okGreen = Color.FromArgb(132, 206, 138);
+            Color signal = fault ? MenuArt.Fault : activeOk ? okGreen : MenuArt.Gold;
+            if (filled) using (var brush=new SolidBrush(signal)) g.FillPolygon(brush,lamp);
             using (var pen = new Pen(signal)) g.DrawPolygon(pen,lamp);
-            string state = notice ?? (error ? catalog.Problems[0] : catalog.ReceivedTurn ? "已接收回合数据" : "等待回合数据");
+            string state = notice ?? snap.Summary;
             MenuArt.Type(g,state,art.Body,new Rectangle(left+U(16),cy-U(13),right-left-U(16),U(26)),
-                error ? signal : MenuArt.Muted,TextFormatFlags.EndEllipsis);
+                fault ? MenuArt.Fault : activeOk ? okGreen : MenuArt.Muted,TextFormatFlags.EndEllipsis);
         }
         protected override void Dispose(bool disposing) {
             if (disposing) {
                 EndPresentation();
+                if (logWindow != null && !logWindow.IsDisposed) logWindow.AllowCloseAndDispose();
                 watch.Dispose(); tips.Dispose();
                 catalog.ExitRequested -= RequestExit;
             }
@@ -347,22 +394,16 @@ namespace LimbusLoader {
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
         [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window,int command);
-        internal static string DefaultProfile(string localData) {
-            string current = Path.Combine(localData,Dashboard.Caption,"Loader");
-            string legacy = Path.Combine(localData,"SmartP","Loader");
-            return !Directory.Exists(current) && Directory.Exists(legacy) ? legacy : current;
-        }
         [STAThread] static int Main() {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             string home = AppDomain.CurrentDomain.BaseDirectory;
             string profile = Environment.GetEnvironmentVariable("SMARTP_LOADER_PROFILE") ??
-                DefaultProfile(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SmartP","Loader");
             bool first;
             using (var mutex=new Mutex(true,"Local\\SmartP.Loader.v1",out first)) {
                 if (!first) {
                     var window = FindWindow(null,Dashboard.Caption);
-                    if (window==IntPtr.Zero) window=FindWindow(null,"边狱巴士 · 插件管理");
                     if (window!=IntPtr.Zero) {
                         if (IsIconic(window)) ShowWindowAsync(window,9);
                         SetForegroundWindow(window);
