@@ -395,6 +395,8 @@ namespace LimbusLoader {
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
         [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window,int command);
         [STAThread] static int Main() {
+            Catalog activeCatalog = null;
+            CrashDiag.Install(() => activeCatalog != null ? activeCatalog.Monitor : null);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             string home = AppDomain.CurrentDomain.BaseDirectory;
@@ -411,11 +413,19 @@ namespace LimbusLoader {
                     return 0;
                 }
                 try {
-                    using (var catalog=new Catalog(Path.Combine(home,"plugins"),profile))
-                    using (var bus=new Bus(catalog,Bus.Name))
-                    using (var window=new Dashboard(catalog)) {catalog.Restore(); Application.Run(window);}
+                    using (var catalog=new Catalog(Path.Combine(home,"plugins"),profile)) {
+                        activeCatalog = catalog;
+                        using (var bus=new Bus(catalog,Bus.Name))
+                        using (var window=new Dashboard(catalog)) {catalog.Restore(); Application.Run(window);}
+                    }
                     return 0;
-                } catch (Exception ex) { MessageBox.Show(ex.GetBaseException().Message,Dashboard.Caption); return 1; }
+                } catch (Exception ex) {
+                    string report = CrashDiag.WriteHostCrash("启动或主循环异常", ex);
+                    MessageBox.Show(ex.GetBaseException().Message +
+                        (string.IsNullOrEmpty(report) ? "" : ("\r\n\r\n已生成闪退诊断报告：\r\n" + report)),
+                        Dashboard.Caption, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return 1;
+                }
             }
         }
     }

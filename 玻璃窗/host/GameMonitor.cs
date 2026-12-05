@@ -180,14 +180,17 @@ namespace LimbusLoader {
 
         readonly object gate = new object();
         readonly LinkedList<EventEntry> entries = new LinkedList<EventEntry>();
+        readonly HashSet<string> seenCrashFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly string smartpDir;
         readonly string logPath;
+        readonly string crashesDir;
         readonly string dumpFlagPath;
         readonly string autoPressFlagPath;
 
         long nextSeq;
         long logOffset;
         bool logInitialized;
+        bool crashesInitialized;
         string logCarry = "";
         int polling;
         int injecting;
@@ -210,6 +213,7 @@ namespace LimbusLoader {
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "SmartP");
             logPath = Path.Combine(smartpDir, "smartp.log");
+            crashesDir = Path.Combine(smartpDir, "crashes");
             dumpFlagPath = Path.Combine(smartpDir, "dump-turns.flag");
             autoPressFlagPath = Path.Combine(smartpDir, "auto-press.flag");
             Record("INFO", "管理器", "connect", "玻璃窗插件管理器已启动，正在等待游戏连接");
@@ -217,6 +221,7 @@ namespace LimbusLoader {
 
         public string SmartPDir { get { return smartpDir; } }
         public string LogPath { get { return logPath; } }
+        public string CrashesDir { get { return crashesDir; } }
 
         public bool DumpTurnsEnabled {
             get { return File.Exists(dumpFlagPath); }
@@ -374,6 +379,7 @@ namespace LimbusLoader {
             try {
                 PollProcess();
                 PollBridgeLog();
+                PollCrashReports();
             } catch {
                 // Keep monitor fault-isolated from UI and pipe hot path.
             } finally {
@@ -404,8 +410,9 @@ namespace LimbusLoader {
                 }
             } catch { }
 
-            bool pidChanged = false, loadChanged = false;
+            bool pidChanged = false, loadChanged = false, wasInjected = false;
             lock (gate) {
+                wasInjected = prevBridgeLoaded;
                 pidChanged = (pid != prevGamePid);
                 loadChanged = (loaded != prevBridgeLoaded);
                 gamePid = pid;
@@ -428,12 +435,71 @@ namespace LimbusLoader {
                 if (pid > 0)
                     Record("INFO", "管理器", "connect",
                         string.Format("检测到《边狱巴士》运行中（进程 {0}），{1}", pid, loaded ? "已加载游戏桥接" : "尚未注入桥接"));
+                else if (wasInjected)
+                    Record("WARN", "管理器", "connect", "《边狱巴士》游戏进程已退出（若为异常闪退，请点击右上角「导出诊断」提交排查）");
                 else
                     Record("INFO", "管理器", "connect", "《边狱巴士》游戏进程已关闭");
             } else if (loadChanged && pid > 0) {
                 Record("INFO", "管理器", "connect",
                     loaded ? string.Format("游戏桥接已注入成功（进程 {0}）", pid) : "游戏桥接模块未加载");
             }
+        }
+
+        void PollCrashReports() {
+            if (!Directory.Exists(crashesDir)) {
+                crashesInitialized = true;
+                return;
+            }
+            try {
+                var files = Directory.GetFiles(crashesDir, "*.txt");
+                Array.Sort(files, (a, b) => File.GetLastWriteTimeUtc(a).CompareTo(File.GetLastWriteTimeUtc(b)));
+                DateTime cutoff = DateTime.UtcNow.AddHours(-24);
+                bool firstScan = !crashesInitialized;
+                crashesInitialized = true;
+
+                int start = firstScan ? Math.Max(0, files.Length - 5) : 0;
+                for (int i = 0; i < files.Length; i++) {
+                    string full = files[i];
+                    string name = Path.GetFileName(full);
+                    bool added;
+                    lock (gate) { added = seenCrashFiles.Add(name); }
+                    if (!added) continue;
+                    if (firstScan && (i < start || File.GetLastWriteTimeUtc(full) < cutoff)) continue;
+
+                    string summary = ReadCrashSummary(full, name);
+                    DateTime ts = File.GetLastWriteTime(full);
+                    RecordAt(ts, "ERROR", "诊断", "crash", summary);
+                }
+            } catch { }
+        }
+
+        static string ReadCrashSummary(string path, string fileName) {
+            string kind = fileName.StartsWith("bridge-", StringComparison.OrdinalIgnoreCase) ? "游戏桥接" :
+                          fileName.StartsWith("plugin-", StringComparison.OrdinalIgnoreCase) ? "智能P键插件" :
+                          fileName.StartsWith("host-", StringComparison.OrdinalIgnoreCase) ? "玻璃窗管理器" : "组件";
+            string code = "", addr = "", phase = "", owner = "";
+            try {
+                using (var sr = new StreamReader(path, Encoding.UTF8, true)) {
+                    for (int i = 0; i < 30 && !sr.EndOfStream; i++) {
+                        string line = sr.ReadLine();
+                        if (line == null) break;
+                        if (line.StartsWith("异常代码:", StringComparison.Ordinal)) code = line.Substring(5).Trim();
+                        else if (line.StartsWith("异常地址:", StringComparison.Ordinal)) addr = line.Substring(5).Trim();
+                        else if (line.StartsWith("最近桥接阶段:", StringComparison.Ordinal) || line.StartsWith("最近阶段:", StringComparison.Ordinal)) phase = line.Trim();
+                        else if (line.StartsWith("归属判断:", StringComparison.Ordinal)) owner = line.Substring(5).Trim();
+                        else if (string.IsNullOrEmpty(code) && line.StartsWith("异常详情:", StringComparison.Ordinal)) code = line.Substring(5).Trim();
+                        else if (string.IsNullOrEmpty(code) && line.StartsWith("[层级 0]", StringComparison.Ordinal)) code = line.Substring(6).Trim();
+                    }
+                }
+            } catch { }
+
+            var sb = new StringBuilder();
+            sb.AppendFormat("发现{0}闪退报告「{1}」", kind, fileName);
+            if (!string.IsNullOrEmpty(code)) sb.Append(" · ").Append(code);
+            if (!string.IsNullOrEmpty(addr)) sb.Append(" @ ").Append(addr);
+            if (!string.IsNullOrEmpty(owner)) sb.Append("（").Append(owner).Append("）");
+            else if (!string.IsNullOrEmpty(phase)) sb.Append("（").Append(phase).Append("）");
+            return sb.ToString();
         }
 
         void PollBridgeLog() {
@@ -625,6 +691,10 @@ namespace LimbusLoader {
             }
 
             if (tag == "selfcheck") {
+                if (msg.IndexOf("Stage 1: resolving", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return "自检阶段 1：正在解析游戏运行时接口...";
+                if (msg.IndexOf("Stage 1 OK:", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return "自检阶段 1 通过：22/22 运行时接口与核心程序集就绪";
                 if (msg.IndexOf("RVA cross-checks skipped", StringComparison.OrdinalIgnoreCase) >= 0) {
                     lvl = "INFO";
                     return "检测到游戏已更新，已自动切换为动态反射定位接口";
@@ -698,6 +768,11 @@ namespace LimbusLoader {
                 return FallbackChinese(msg);
             }
 
+            if (tag == "crash") {
+                lvl = "ERROR";
+                return msg;
+            }
+
             if (tag == "auto-p") {
                 Match ma = AutoPressRx.Match(msg);
                 if (ma.Success) {
@@ -735,6 +810,7 @@ namespace LimbusLoader {
         }
 
         static string MapCategory(string tag) {
+            if (tag == "crash") return "crash";
             if (tag == "bootstrap" || tag == "selfcheck" || tag == "hooks" || tag == "singleton") return "connect";
             if (tag == "decision") return "turn";
             if (tag == "apply") return "apply";

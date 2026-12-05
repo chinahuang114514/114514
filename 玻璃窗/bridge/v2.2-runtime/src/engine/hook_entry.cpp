@@ -3,6 +3,7 @@
 #include "smartp/apply.h"
 #include "smartp/auto_press.h"
 #include "smartp/bootstrap.h"
+#include "smartp/crash_diag.h"
 #include "smartp/decider.h"
 #include "smartp/log.h"
 #include "smartp/x64_hook.h"
@@ -53,6 +54,10 @@ void DispatchAutoSelect(void* autoTargetMgr,
         originalFn(autoTargetMgr, unusedRdx);
         return;
     }
+
+    ScopedBridgeBreadcrumb breadcrumb("p_key_gate", -1, AutoSelectModeToString(mode));
+    bool nativeCalled = false;
+    try {
 
     const GameBindings& bindings = GetGlobalBindings();
     ToggleBus& bus = GetGlobalToggleBus();
@@ -107,6 +112,7 @@ void DispatchAutoSelect(void* autoTargetMgr,
     const auto t0 = std::chrono::steady_clock::now();
 
     // 4. Read-only single-frame snapshot capture on game thread (Hard Boundary #2).
+    SetBridgeBreadcrumb("snapshot_capture", -1, AutoSelectModeToString(mode));
     CaptureContext ctx;
     if (!BuildTurnSnapshot(autoTargetMgr, bindings, ctx) || !ctx.valid) {
         const std::string& reason = ctx.failureReason.empty() ? std::string("snapshot invalid") : ctx.failureReason;
@@ -123,6 +129,7 @@ void DispatchAutoSelect(void* autoTargetMgr,
     bus.SetRuntimeFlags(true, g_hooksInstalled.load(std::memory_order_acquire), true);
 
     // 5. Pure 5-stage decision engine (Hard Boundary #1: zero memory/Windows access).
+    SetBridgeBreadcrumb("pipe_decide", ctx.snapshot.round, AutoSelectModeToString(mode));
     ToggleState degradedOut = toggles;
     const TurnPlan plan = DecideTurn(ctx.snapshot, toggles, mode, &degradedOut);
     bus.ApplyDegradedFromState(degradedOut);
@@ -149,8 +156,11 @@ void DispatchAutoSelect(void* autoTargetMgr,
     // 7. Invoke native SelectByWinRate/SelectByMaxDmg first so every Native-planned slot
     //    receives exact native selection and internal structures are cleanly initialized,
     //    then overlay ONLY the planned overrides through Hard Boundary #3 (`ApplyTurnPlan`).
+    SetBridgeBreadcrumb("native_base_call", ctx.snapshot.round, AutoSelectModeToString(mode));
+    nativeCalled = true;
     originalFn(autoTargetMgr, unusedRdx);
 
+    SetBridgeBreadcrumb("apply_plan", ctx.snapshot.round, AutoSelectModeToString(mode));
     const ApplyResult applied = ApplyTurnPlan(autoTargetMgr, bindings, ctx, plan);
 
     // 8. Whole-turn rollback: ApplyTurnPlan already cleaned up equipped defense & DeselectAllSin;
@@ -207,6 +217,20 @@ void DispatchAutoSelect(void* autoTargetMgr,
         fields.ruleId = act.ruleId.empty() ? nullptr : act.ruleId.c_str();
         fields.reason = act.reason.empty() ? nullptr : act.reason.c_str();
         LogInfo("decision", FormatDecisionLine(fields));
+    }
+    SetBridgeBreadcrumb("idle", ctx.snapshot.round, AutoSelectModeToString(mode));
+    } catch (const std::exception& ex) {
+        ReportBridgeCaughtException("dispatch_exception", ex.what());
+        GetGlobalToggleBus().SetLastStatus(u8"选招异常已隔离 · 已回退原版");
+        if (!nativeCalled) {
+            originalFn(autoTargetMgr, unusedRdx);
+        }
+    } catch (...) {
+        ReportBridgeCaughtException("dispatch_exception", "unknown C++ exception in DispatchAutoSelect");
+        GetGlobalToggleBus().SetLastStatus(u8"选招异常已隔离 · 已回退原版");
+        if (!nativeCalled) {
+            originalFn(autoTargetMgr, unusedRdx);
+        }
     }
 }
 

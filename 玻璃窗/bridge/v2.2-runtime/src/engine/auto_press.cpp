@@ -1,6 +1,7 @@
 #include "smartp/auto_press.h"
 
 #include "smartp/bootstrap.h"
+#include "smartp/crash_diag.h"
 #include "smartp/log.h"
 #include "smartp/platform.h"
 #include "smartp/safe_call.h"
@@ -73,6 +74,7 @@ void SendAutoSelectKey() {
 }
 
 DWORD WINAPI Worker(LPVOID) {
+    try {
     int drivenRound = -1;
     int attempts = 0;
     DWORD lastSendTick = 0;
@@ -155,6 +157,13 @@ DWORD WINAPI Worker(LPVOID) {
         }
     }
     return 0;
+    } catch (const std::exception& ex) {
+        ReportBridgeCaughtException("auto_press_exception", ex.what());
+        return 0;
+    } catch (...) {
+        ReportBridgeCaughtException("auto_press_exception", "unknown C++ exception in auto_press worker");
+        return 0;
+    }
 }
 
 }  // namespace

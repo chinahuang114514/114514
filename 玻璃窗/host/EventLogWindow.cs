@@ -91,6 +91,7 @@ namespace LimbusLoader {
         Label statusTitle;
         Label statusSub;
         DarkActionButton btnInject;
+        DarkActionButton btnExportDiag;
         DarkActionButton btnOpenDir;
         DarkActionButton btnCopy;
         DarkActionButton btnClear;
@@ -219,6 +220,7 @@ namespace LimbusLoader {
                     statusSub.Font = fontSub;
 
                     btnInject.Font = btnInject.Accent ? fontBtnBold : fontBtn;
+                    btnExportDiag.Font = fontBtn;
                     btnOpenDir.Font = fontBtn;
                     btnCopy.Font = fontBtn;
                     btnClear.Font = fontBtn;
@@ -325,6 +327,8 @@ namespace LimbusLoader {
 
             btnInject = new DarkActionButton("注入桥接", true);
             btnInject.Click += (s, e) => DoInject();
+            btnExportDiag = new DarkActionButton("导出诊断", false);
+            btnExportDiag.Click += (s, e) => DoExportDiag();
             btnOpenDir = new DarkActionButton("日志目录", false);
             btnOpenDir.Click += (s, e) => OpenLogFolder();
             btnCopy = new DarkActionButton("复制日志", false);
@@ -333,12 +337,13 @@ namespace LimbusLoader {
             btnClear.Click += (s, e) => { monitor.ClearEvents(); RefreshView(true); };
 
             tips.SetToolTip(btnInject, "将游戏桥接组件注入正在运行的《边狱巴士》");
-            tips.SetToolTip(btnOpenDir, "打开本地日志与回合快照所在目录");
+            tips.SetToolTip(btnExportDiag, "一键打包日志、闪退报告、配置与环境摘要，方便发给开发者排查闪退");
+            tips.SetToolTip(btnOpenDir, "打开本地日志、闪退报告与回合快照所在目录");
             tips.SetToolTip(btnCopy, "复制当前筛选后的全部事件日志");
             tips.SetToolTip(btnClear, "清空当前窗口中的事件列表（不删除本地日志文件）");
 
             headerPanel.Controls.AddRange(new Control[] {
-                statusDot, statusTitle, statusSub, btnInject, btnOpenDir, btnCopy, btnClear
+                statusDot, statusTitle, statusSub, btnInject, btnExportDiag, btnOpenDir, btnCopy, btnClear
             });
 
             filterPanel = new Panel {
@@ -362,6 +367,7 @@ namespace LimbusLoader {
                 "连接与注入",
                 "回合与决策",
                 "目标回读",
+                "闪退与诊断",
                 "仅告警/错误"
             });
             filterBox.SelectedIndex = 0;
@@ -510,6 +516,7 @@ namespace LimbusLoader {
             btnClear.Size = new Size(MeasureButtonWidth(btnClear), bh);
             btnCopy.Size = new Size(MeasureButtonWidth(btnCopy), bh);
             btnOpenDir.Size = new Size(MeasureButtonWidth(btnOpenDir), bh);
+            btnExportDiag.Size = new Size(MeasureButtonWidth(btnExportDiag), bh);
             btnInject.Size = new Size(MeasureButtonWidth(btnInject), bh);
 
             int right = headerPanel.ClientSize.Width - padX;
@@ -519,6 +526,8 @@ namespace LimbusLoader {
             right = btnCopy.Left - gap;
             btnOpenDir.Location = new Point(right - btnOpenDir.Width, by);
             right = btnOpenDir.Left - gap;
+            btnExportDiag.Location = new Point(right - btnExportDiag.Width, by);
+            right = btnExportDiag.Left - gap;
             btnInject.Location = new Point(right - btnInject.Width, by);
 
             int dotSize = U(22);
@@ -573,6 +582,28 @@ namespace LimbusLoader {
             });
         }
 
+        void DoExportDiag() {
+            btnExportDiag.Enabled = false;
+            btnExportDiag.Text = "打包中...";
+            LayoutHeader();
+            try {
+                string zip = CrashDiag.ExportBundle(baseDir, monitor, catalog);
+                RefreshView(true);
+                MessageBox.Show(this,
+                    "诊断包已导出并在资源管理器中选中：\r\n" + zip + "\r\n\r\n请直接将该压缩包发给开发者定位闪退原因。",
+                    "玻璃窗 · 导出诊断包", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            } catch (Exception ex) {
+                monitor.Record("ERROR", "管理器", "crash", "导出诊断包失败：" + ex.Message);
+                RefreshView(true);
+                MessageBox.Show(this, "导出诊断包失败：" + ex.Message, "玻璃窗 · 导出诊断包",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            } finally {
+                btnExportDiag.Enabled = true;
+                btnExportDiag.Text = "导出诊断";
+                LayoutHeader();
+            }
+        }
+
         void OpenLogFolder() {
             try {
                 Directory.CreateDirectory(monitor.SmartPDir);
@@ -614,7 +645,8 @@ namespace LimbusLoader {
             if (mode == 1 && e.Category != "connect") return false;
             if (mode == 2 && e.Category != "turn" && e.Category != "auto-p" && e.Category != "keyword") return false;
             if (mode == 3 && e.Category != "apply") return false;
-            if (mode == 4 && e.Level != "WARN" && e.Level != "ERROR") return false;
+            if (mode == 4 && e.Category != "crash" && e.Level != "ERROR") return false;
+            if (mode == 5 && e.Level != "WARN" && e.Level != "ERROR") return false;
             if (!string.IsNullOrEmpty(query)) {
                 string catLabel = CategoryLabel(e.Category);
                 if (e.Text.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
@@ -634,6 +666,7 @@ namespace LimbusLoader {
         }
 
         static string CategoryLabel(string cat) {
+            if (cat == "crash") return "闪退诊断";
             if (cat == "connect") return "连接状态";
             if (cat == "turn") return "回合决策";
             if (cat == "apply") return "目标回读";

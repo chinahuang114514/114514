@@ -1,9 +1,19 @@
-# 玻璃窗（v2.2.0）
+# 玻璃窗（v2.2.1）
 
 《边狱巴士》Windows x64 插件管理器，内置「智能 P 键」选招策略、游戏连接状态监控与全中文事件日志管理器。主程序为 `玻璃窗.exe`。
 
 - [完整使用说明、策略规则与构建指南](./玻璃窗/README.md)
 - [插件接口规范（PLUGIN-API）](./玻璃窗/PLUGIN-API.md)
+
+## v2.2.1 主要更新
+
+- **修复跨 CPU 注入闪退与早注入时序隐患**：
+  - 全量切换至纯基准 x86-64（`-target x86_64-windows-gnu -mcpu=x86_64`，零 AVX/AVX2/BMI2 指令），修复因旧版编译产物含 AVX2/BMI2 指令导致部分 CPU / 虚拟机在点击注入后瞬间触发 UnityCrashHandler 闪退的问题。
+  - 加固桥接初始化时序：先附加当前线程到 IL2CPP/GC（`il2cpp_thread_attach`）再读取程序集列表，并在早期注入时自动等待 `Assembly-CSharp` 挂载完成。
+- **全链路闪退诊断与一键导出诊断包**：
+  - **游戏桥接**：接入 `SetUnhandledExceptionFilter` + `std::set_terminate` + 阶段面包屑（`bootstrap` / `selfcheck` / `snapshot_capture` / `pipe_decide` / `apply_plan`）+ 钩子 C++ 异常隔离回退，发生未捕获崩溃时自动记录异常码、模块+RVA 偏移、x64 寄存器、32 帧调用栈及轻量 `.dmp` 转储至 `%LOCALAPPDATA%\SmartP\crashes\`，并在 `smartp.log` 写红字定位行。
+  - **策略插件**：接入未捕获异常与命令循环隔离保护，异常时写 `plugin-*.txt` 并向管理器即时汇报，单回合异常自动回退原版而非拉崩进程。
+  - **管理器**：捕获界面线程、后台线程与异步任务未处理异常并落盘弹窗；自动监控 `crashes/` 目录及插件意外退出码并在「事件日志 → 闪退与诊断」中标红提示；顶部新增 **「导出诊断」** 按钮，一键打包环境摘要、日志、闪退报告、配置与最近回合快照为 `.zip` 便于反馈排查。
 
 ## v2.2.0 主要更新
 

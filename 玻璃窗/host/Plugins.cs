@@ -53,10 +53,11 @@ namespace LimbusLoader {
     readonly UTF8Encoding utf8=new UTF8Encoding(false);
     volatile bool stopping;
     readonly Queue<string> events=new Queue<string>();
+    readonly List<string> recentStderr=new List<string>();
     bool draining;
     internal int Pid {get{return process.Id;}}
     public bool Alive {get {try{return !stopping && !process.HasExited;}catch{return false;}}}
-    public Worker(Installed plugin,string data,Action exit) {
+    public Worker(Installed plugin,string data,Action exit,Action<string> onCrash) {
         Directory.CreateDirectory(data);
         var start=new ProcessStartInfo(Path.Combine(plugin.Folder,plugin.Info.entry),"--plugin");
         start.UseShellExecute=false;start.CreateNoWindow=true;start.WorkingDirectory=plugin.Folder;
@@ -64,7 +65,28 @@ namespace LimbusLoader {
         start.StandardOutputEncoding=start.StandardErrorEncoding=utf8;
         start.EnvironmentVariables["SMARTP_PLUGIN_DATA"]=data;
         process.StartInfo=start;
-        process.ErrorDataReceived+=(s,e)=>{if(!stopping && e.Data=="HOST_EXIT") exit();};
+        process.EnableRaisingEvents=true;
+        process.ErrorDataReceived+=(s,e)=>{
+            if(string.IsNullOrEmpty(e.Data)) return;
+            if(!stopping && e.Data=="HOST_EXIT"){ exit(); return; }
+            lock(recentStderr){
+                recentStderr.Add(e.Data);
+                if(recentStderr.Count>8) recentStderr.RemoveAt(0);
+            }
+            if(!stopping && e.Data.StartsWith("CRASH\t",StringComparison.Ordinal) && onCrash!=null){
+                onCrash("插件「"+plugin.Info.name+"」触发闪退保护："+e.Data.Substring(6).Replace('\t',' '));
+            }
+        };
+        process.Exited+=(s,e)=>{
+            if(stopping || onCrash==null) return;
+            int code=0;
+            try{ code=process.ExitCode; }catch{}
+            string tail="";
+            lock(recentStderr){
+                if(recentStderr.Count>0) tail="；最近输出："+string.Join(" | ",recentStderr.ToArray());
+            }
+            onCrash(string.Format("插件「{0}」意外退出（退出码 0x{1:X8} / {1}）{2}",plugin.Info.name,code,tail));
+        };
         try {
             process.Start();process.BeginErrorReadLine();
             if(ReadLine(5000)!="READY\t1") throw new InvalidDataException("插件握手失败");
@@ -185,7 +207,8 @@ namespace LimbusLoader {
             if(on && p.Active==null){
                 if(p.Has("decision") && items.Values.Any(x=>x.Active!=null && x.Active.Alive && x.Has("decision")))
                     throw new InvalidOperationException("启用前需停用当前选招插件");
-                p.Active=new Worker(p,Path.Combine(Data,p.Info.id),()=>ExitRequested());
+                p.Active=new Worker(p,Path.Combine(Data,p.Info.id),()=>ExitRequested(),
+                    msg=>Monitor.Record("ERROR","管理器","crash",msg));
                 Monitor.Record("INFO","管理器","system","已启用插件："+p.Info.name+"（进程 "+p.Active.Pid+"）");
             }else if(!on && p.Active!=null){
                 p.Active.Dispose();p.Active=null;
